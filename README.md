@@ -9,10 +9,12 @@ AI & Data Club's ten-week showcase project: a virtual ball-and-beam neurofeedbac
 ## Start here
 
 **SSVEP Circle:** choose **SSVEP Circle** in the experience chooser for one
-on/off circle with an in-game color picker and 1–30 Hz frequency slider. The
-bottom panel shows all eight channels' dominant frequencies and alpha powers,
-plus summed alpha power across valid channels. Every trial automatically records
-full-rate EEG, settings/changes, notes, frame timing and metrics, with ZIP export.
+flashing circle (1–30 Hz, any color) and a live readout of the brain's
+frequency: a spectrum chart, the strongest peak and the response (SNR) at the
+flash frequency. It works on any display refresh rate, runs until you stop it,
+and keeps going through packet loss. Record it with the site-wide **Research**
+recording, which logs every flash start, stop and change with per-sample EEG
+flags. Restart the backend after updating.
 See the [SSVEP Circle guide](docs/workspace/dashboard/experiments/ssvep-circle.md).
 
 **Visualizer:** open **05 Visualizer** for live EEG and signal-quality charts,
@@ -38,6 +40,8 @@ backend after updating to load the analytics endpoints.
 **Replay and hardware checks:** follow the [recorded EEG → calibration → game walkthrough](docs/workspace/dashboard/games/cairn/howtoplaycairn.md). No headset is needed for replay.
 
 **Documentation:** start at the [docs index](docs/README.md).
+
+**Cairn wind controls (0.2.0):** beside the firefly toggle, turn wind off completely or keep wind movement/visuals while preventing gusts from lowering tumble thresholds. Both default off. Settings and changes are included in research recordings (CSV/SQLite/ZIP, schema 3). Restart the backend after updating. See [wind controls](docs/workspace/dashboard/games/cairn/README.md#wind-controls).
 
 - [Workspace: architecture, app guides, dependencies and releases](docs/workspace/README.md)
 - [Project: MVP, roadmap, pitch, hardware and research](docs/project/README.md)

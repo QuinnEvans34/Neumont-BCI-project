@@ -839,11 +839,7 @@ export default function App() {
                   ? "An SSVEP session is recording"
                   : "",
             },
-            ssvep_circle: {
-              inProgress: false,
-              detail: t?.experiment?.state === "running" && t.experiment.kind === "ssvep_circle"
-                ? "A circle trial is recording" : "",
-            },
+            ssvep_circle: { inProgress: false, detail: "" },
           }}
           onOpen={openGame}
           onConnect={() => navigate("setup")}
@@ -990,6 +986,7 @@ export default function App() {
           })}
           onRound={(round) => updateCairnRecord((r) => addRound(r, round))}
           onFlicker={(on) => updateCairnRecord((r) => ({ ...r, flicker: on }))}
+          onWindSettings={(settings) => updateCairnRecord((r) => ({ ...r, ...settings }))}
           onStimulus={(s) => updateCairnRecord((r) => addStimulus(r, s))}
           onStart={startCairn}
           onPause={() => setCairnRunning(false)}

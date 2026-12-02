@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ExperimentTelemetry } from "./experiments/types";
+import type { LiveSpectrum } from "./experiments/circle";
 import type { ResearchStatus } from "./research/useResearch";
 export type Recording = {
   name: string;
@@ -66,6 +67,8 @@ export type Telemetry = {
   timestamp_gaps: number;
   /** Optional experiment telemetry (absent on older backends). */
   experiment?: ExperimentTelemetry | null;
+  /** Latest 2 s amplitude spectra of full-rate EEG, always on (absent on older backends; null without raw EEG). */
+  spectrum?: LiveSpectrum | null;
   /** Research / Dev Mode recording status (absent on older backends). */
   research?: ResearchStatus | null;
   /** The computation behind the latest published score. */

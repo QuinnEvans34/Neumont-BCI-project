@@ -114,6 +114,20 @@ class FlagTests(unittest.TestCase):
         self.assertEqual([r['round_paused'] for r in rows], [False] * 3 + [True] + [False] * 2)
         self.assertIsNone(rows[2]['cairn_stones'])
 
+    def test_circle_flash_stretches_carry_frequency_and_change_cleanly(self):
+        c = dict(game='ssvep_circle', round_id=None)
+        events = [ev('circle_flash_started', 1, 1, flash_id='S1', hz=10, **c),
+                  # A frequency change ends one stretch and starts the next on the same sample.
+                  ev('circle_flash_ended', 2, 3, flash_id='S1', **c),
+                  ev('circle_flash_started', 2.01, 3, flash_id='S2', hz=12.5, **c),
+                  ev('circle_flash_ended', 3, 5, flash_id='S2', **c)]
+        rows = table(FakeReader(events, [('A', i) for i in range(7)]))
+        self.assertEqual([r['circle_flash_on'] for r in rows], [False] + [True] * 4 + [False] * 2)
+        self.assertEqual([r['circle_flash_hz'] for r in rows], [None, 10, 10, 12.5, 12.5, None, None])
+        self.assertEqual(rows[3]['circle_flash_id'], 'S2')
+        self.assertEqual(rows[3]['events'], 'circle_flash_ended;circle_flash_started')
+        self.assertFalse(rows[1]['round_active'])
+
 
 class FlagExportTests(unittest.TestCase):
     def test_export_has_one_flag_row_per_eeg_row_and_places_game_events(self):

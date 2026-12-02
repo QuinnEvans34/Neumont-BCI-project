@@ -23,6 +23,7 @@ from backend.recordings import resolve_recording, inspect_recording, TIMESTAMP
 from backend.simulated import SimulatedBoard
 from backend.experiments import ExperimentManager, Conflict, Forbidden
 from backend import ssvep as ssvep_decoder
+from backend import bands
 from backend.continuity import CounterTracker, timestamp_problem
 import hashlib
 from backend.research.recorder import ResearchRecorder, Conflict as ResearchConflict, Forbidden as ResearchForbidden
@@ -254,6 +255,24 @@ class Service:
             if problem: return problem
         return timestamp_problem(ts, RATE)
 
+    def live_spectrum(self):
+        """Latest 2 s amplitude spectra for live display (SSVEP Circle). Cached per sample count.
+
+        Independent of experiments, calibration and recording. Packet gaps are reported, never fatal.
+        """
+        n = int(RATE * bands.LIVE_SECONDS)
+        if self.source == 'synthetic' or self.buffer.shape[1] < n:
+            return None
+        cached = getattr(self, '_spectrum_cache', None)
+        if cached and cached[0] == (self.session_id, self.total):
+            return cached[1]
+        snap = bands.live_spectrum(self.buffer[:, -n:], RATE)
+        snap.update(sample_start=self.total - n, sample_end=self.total, window_s=bands.LIVE_SECONDS,
+                    gap=self.continuity_problem(self.total, self.timestamps[-n:]) if len(self.timestamps) >= n else None,
+                    method=bands.LIVE_METHOD)
+        self._spectrum_cache = ((self.session_id, self.total), snap)
+        return snap
+
     def update_feature(self):
         self.value, self.channel_details = analyze(self.buffer,RATE,self.gate_uv,self.scoring_channels)
         self.feature_problem = None
@@ -474,6 +493,7 @@ class Service:
                     verified_samples=self.verified_samples, mismatched_samples=self.mismatched_samples,
                     timestamp_gaps=self.timestamp_gaps, counter_lost=self.counter.lost,
                     counter_corrupt=self.counter.corrupt, counter_breaks=self.counter.breaks,
+                    spectrum=self.live_spectrum(),
                     experiment=self.experiments.telemetry(),
                     research=self.research.telemetry(),
                     signal_chain=dict(window_id=self.last_window_id, sample_start=max(0, self.total-RATE*2),
@@ -629,21 +649,14 @@ class SsvepSettings(BaseModel):
     seed: int = Field(ge=0, le=2**31)
     display: DisplayTiming
 
-class CircleSettings(BaseModel):
-    frequency_hz: float = Field(ge=1, le=30)
-    color: str = Field(pattern=r'^#[0-9a-fA-F]{6}$')
-    duration_s: int = Field(ge=5, le=600)
-    display: DisplayTiming
-
 class StartRequest(BaseModel):
-    kind: Literal['bilateral', 'ssvep', 'ssvep_circle']
+    kind: Literal['bilateral', 'ssvep']
     participant: str = Field(default='', max_length=32, pattern=r'^[A-Za-z0-9_-]*$')
     electrodes: list[str] = Field(min_length=8, max_length=8)
     reference: str = Field(default='', max_length=24)
     clock: ClockSync
     bilateral: Optional[BilateralSettings] = None
     ssvep: Optional[SsvepSettings] = None
-    ssvep_circle: Optional[CircleSettings] = None
 
 class TokenRequest(BaseModel):
     token: str = Field(max_length=64)
@@ -671,13 +684,6 @@ def validate_start(req: StartRequest):
             raise ValueError('Electrode names must be short letters/numbers (e.g. O1, Oz, PO7).')
     if req.kind == 'bilateral':
         if not req.bilateral: raise ValueError('Bilateral settings missing')
-        return
-    if req.kind == 'ssvep_circle':
-        c = req.ssvep_circle
-        if not c: raise ValueError('Circle settings missing')
-        if not c.display.passed: raise ValueError('Run the display timing check before starting.')
-        if c.frequency_hz > c.display.profile_hz / 2:
-            raise ValueError('The frequency needs at least two display frames per cycle.')
         return
     s = req.ssvep
     if not s: raise ValueError('SSVEP settings missing')

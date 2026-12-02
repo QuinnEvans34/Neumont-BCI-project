@@ -70,15 +70,15 @@ flowchart TD
     setup --> freeze["Select and freeze thresholds from setup"]
     freeze --> evaluation["Separate evaluation trials, with breaks"]
     evaluation --> results["Correct / incorrect / abstained / invalid / neutral activations"]
-    kind -->|"SSVEP Circle"| circlecheck["Display preflight + color/frequency settings"]
-    circlecheck --> circle["One flashing circle; editable settings create segments"]
-    circle --> metrics["Per-channel spectrum / dominant Hz / alpha; total alpha"]
-    metrics --> export["Stop: settings, segment/frame logs and EEG ZIP"]
+    kind -->|"SSVEP Circle"| circlecheck["Color/frequency; any display, no timer"]
+    circlecheck --> circle["Clock-timed flashing until Stop / Esc"]
+    circle --> metrics["Live spectrum from telemetry: peak, SNR at flash Hz"]
+    circle --> export["Optional site-wide Research recording: flash events + eeg_flags"
 ```
 
 </details>
 
-Cards supports diagnostic evaluation that abstains when usable thresholds are unavailable; freezing does not guarantee acceptance. Circle is an observation/recording experiment, not a gaze classifier. Bilateral records the chosen follow/fixate instruction condition and descriptive metrics; it is not a P300 classifier or therapeutic assessment.
+Cards supports diagnostic evaluation that abstains when usable thresholds are unavailable; freezing does not guarantee acceptance. Circle is a live observation tool, not a gaze classifier: it starts no experiment session, reads the always-on telemetry spectrum (`bands.live_spectrum`), and logs flashes into the site-wide Research recording. Bilateral records the chosen follow/fixate instruction condition and descriptive metrics; it is not a P300 classifier or therapeutic assessment.
 
 ## Where decoding happens
 
@@ -99,7 +99,7 @@ flowchart LR
     align --> cards["Cards: segment, continuity, decode_window"]
     cards --> cca["CCA correlations + TrialTracker stability"]
     cca --> accept["accept with frozen thresholds, else abstain"]
-    align --> bands["Bilateral / Circle: bands.window_metrics"]
+    align --> bands["Bilateral: bands.window_metrics"]
     accept --> outputs["Predictions / metrics / summaries"]
     bands --> outputs
     outputs --> writer

@@ -1,4 +1,4 @@
-"""Research recording schema v2: one logical model for CSV, SQLite and the CSV ZIP export.
+"""Research recording schema v3: one logical model for CSV, SQLite and the CSV ZIP export.
 
 Every table starts with recording_id and participant_id. Types:
   TEXT, INTEGER, REAL, BOOL (0/1), JSON (text). Free-text columns are marked
@@ -13,7 +13,7 @@ import math
 
 from backend.signal import PROCESSING_VERSION
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 ALGORITHM_VERSION = PROCESSING_VERSION
 
 C = tuple  # (name, type, unit, description, free_text?)
@@ -178,13 +178,15 @@ TABLES: dict[str, list[tuple]] = {
         ('garden_audio_effective', 'BOOL', '', 'Audio context running and unmuted'),
         ('garden_volume', 'REAL', '0–1', 'Volume'),
         ('garden_reduced_motion', 'BOOL', '', 'prefers-reduced-motion'),
+        ('cairn_wind_off', 'BOOL', '', 'All wind forces, visuals and gust threshold reductions disabled'),
+        ('cairn_wind_threshold_off', 'BOOL', '', 'Gust threshold reductions disabled; wind forces and visuals remain unless wind_off'),
     ],
     'events': COMMON + [
         ('event_id', 'TEXT', '', 'UUID; idempotent key'),
         ('producer_seq', 'INTEGER', '', 'Producer sequence (browser owner or server)'),
         ('producer', 'TEXT', '', 'browser | server'),
         ('type', 'TEXT', '', 'Event type (see dictionary)'),
-        ('game', 'TEXT', '', 'cairn | garden | empty'),
+        ('game', 'TEXT', '', 'cairn | garden | ssvep_circle | empty'),
         ('round_id', 'TEXT', '', 'Round, if any'),
         ('t_browser_ms', 'REAL', 'ms (epoch)', 'Browser occurrence time (model step / frame callback); empty for server events'),
         ('server_wall_s', 'REAL', 's (Unix)', 'Server receipt (or occurrence for server events)'),
@@ -258,6 +260,9 @@ DERIVED: dict[str, list[tuple]] = {
         ('cairn_flicker_id', 'TEXT', '', 'flicker_id of the blinking stretch'),
         ('cairn_tumbling', 'BOOL', '', '1 between tumble_started and tumble_settled (collapse animation)'),
         ('garden_growing', 'BOOL', '', '1 between growth_started and growth_stopped'),
+        ('circle_flash_on', 'BOOL', '', '1 between circle_flash_started and circle_flash_ended (SSVEP Circle flashing)'),
+        ('circle_flash_hz', 'REAL', 'Hz', 'SSVEP Circle requested flash rate while circle_flash_on'),
+        ('circle_flash_id', 'TEXT', '', 'flash_id of the flashing stretch'),
         ('events', 'TEXT', '', 'Semicolon list of event types placed on this sample (first sample at or after the '
                                "event's sample_estimate)"),
         ('event_ids', 'TEXT', '', 'Matching events.event_id values, same order'),
@@ -370,7 +375,7 @@ FLAGS_DOC = (
     'first sample of its acquisition at or after its `sample_estimate`, so flags inherit that estimate\'s '
     '`sample_uncertainty_ms`. Events with no sample estimate (no EEG yet) still update the state, which then shows '
     'from the next placed event or acquisition. Events estimated after the last sample of their acquisition do not '
-    'appear in `events`. Interval flags (bug, gust, flicker, tumble, round) are 1 from the start event\'s sample up '
+    'appear in `events`. Interval flags (bug, gust, flicker, tumble, round, circle flash) are 1 from the start event\'s sample up '
     'to the sample before the end event\'s. Recordings made before an event type existed leave its flags empty or 0.'
 )
 
@@ -396,12 +401,14 @@ EVENT_DOC = [
     '| bug_started / bug_ended / gust_started / gust_ended | browser (Cairn model step) | Seeded effects with effect_id, strength, direction, path, duration, forced flag. bug_started: flicker_requested, flashing (settings call for blinking) and flicker_hz; bug_ended: flashed, flicker_hz, flickered_ms, flicker_stretches; gust_ended: peak_gust_load and when. ended reason: completed, replaced (forced effect), cairn_fell, or the round outcome that interrupted it |',
     '| gust_peak_reached / gust_easing | browser (Cairn model step) | A gust reached full load (25% of its duration) and began easing off (60%) |',
     '| flicker_setting_changed / flicker_started / flicker_ended | browser | Lantern flicker requested setting, and actual blinking stretches (frame-callback times; optical onset unverified) with hz, the square-wave formula that rebuilds the on/off state of every frame, duration and cycle count. ended reason: bug_ended, paused, setting_off, reduced_motion, cairn_fell, round_reset, round_ended, stage_unmounted |',
+    '| wind_setting_changed | browser (Cairn stage) | old_wind_off, wind_off, old_wind_threshold_off, wind_threshold_off; applied immediately even while paused. Both default false. wind_off disables all wind forces, visuals and threshold reductions and takes priority. wind_threshold_off alone preserves forces/visuals but removes both gust threshold reductions. round_started includes both settings, including partial starts; game_state includes cairn_wind_off and cairn_wind_threshold_off. Seeded gust events keep their schedule while disabled, with zero effective load/push |',
     '| cairn_fell | browser (Cairn model step) | Fall: cause sway or drop, tilt/sway and both thresholds at that step, active effect, trigger input frame. Mechanics only, not a cause in the participant |',
     '| tumble_started / tumble_settled | browser (Cairn animation frame) | Render onset of the collapse after cairn_fell (stones tumbling, direction, whether the dropped stone joined) and the stones coming to rest. They follow round_ended and carry the id of the fallen round |',
     '| plant_started / plant_ended / plant_paused / plant_resumed | browser | Garden plant lifecycle (plant_ended payload has the plant summary) |',
     '| settle_started / settle_phase_changed / settle_completed / settle_interrupted | browser | Settle-in intro; interrupted reason skipped_by_user (plant follows) or why it was abandoned |',
     '| growth_started / growth_stopped | browser (Garden model gate) | Growth drive became non-zero / stopped. stopped reason: score_at_or_below_baseline, full_growth, input_unusable, paused_by_user, tab_hidden, left_game, session_changed, or a reset reason |',
     '| stage_changed / full_bloom | browser (Garden model step) | Stage crossing (sprout, growing, blooming) and growth reaching 1 (a milestone; capture continues) |',
+    '| circle_flash_started / circle_flash_ended | browser (SSVEP Circle frame callback) | One stretch of the flashing circle at a fixed frequency and color. started: flash_id, hz, color, start_ms, the square-wave formula that rebuilds the on/off state of every frame, measured display refresh, circle geometry and partial_start (already flashing when capture began). ended: hz, duration_ms, cycles, frames drawn, observed flash rate; reason stopped, escape, settings_changed, tab_hidden, left_page. Any frequency or color change ends one stretch and starts the next. Software frame timing; optical onset not verified |',
     '| relation_changed | browser | Displayed relative-alpha vs baseline relation changed (computed relation, not an emotional state) |',
     '| pace_changed / breathing_guide_changed / breath_phase_changed / audio_setting_changed / audio_effective_changed / reduced_motion_changed / settle_in_setting_changed / target_minutes_changed | browser | Garden settings (old/new values) and effective states. breath_phase_changed is the visual guide, never measured respiration. audio_effective_changed.reason: playing, off, paused, muted_by_experiment, blocked_or_suspended_by_browser |',
     '',

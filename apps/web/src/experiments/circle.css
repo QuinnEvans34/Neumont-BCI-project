@@ -11,7 +11,30 @@
 .circle-timing { display: grid; gap: 6px; font-variant-numeric: tabular-nums; }
 .circle-timing small, .circle-alpha small { color: #8ca7aa; font-size: 11px; }
 .circle-timing strong { font-size: 22px; color: #d0dcff; }
-.circle-controls .circle-stop { background: #a14843; color: white; margin: 0; }
+.circle-controls .circle-stop { background: #a14843; color: white; margin: 0; min-width: 150px; }
+.circle-controls .circle-start { margin: 0; min-width: 150px; }
+.circle-readout-controls { display: flex; gap: 14px; flex-wrap: wrap; }
+.circle-flash-response strong { color: #ffd88a; }
+.circle-frequency-values.paused strong, .circle-spectrum.paused { opacity: 0.45; }
+.circle-spectrum { display: block; width: 100%; height: auto; margin-top: 18px; }
+.circle-spectrum text { fill: #8ca7aa; font-size: 13px; }
+.circle-spectrum .flash-marker { stroke: #ffd88a; stroke-width: 1.5; stroke-dasharray: 6 5; opacity: 0.55; }
+.circle-spectrum .flash-marker.on { stroke-dasharray: none; opacity: 0.9; }
+.circle-spectrum .flash-marker.harmonic { stroke-dasharray: 2 6; opacity: 0.45; }
+.circle-spectrum .flash-label { fill: #ffd88a; }
+.circle-warning { margin: 10px 0 0; font-size: 12px; }
+.circle-comparison { padding: 22px 26px; border-top: 1px solid #29434a; background: #0b1b20; }
+.circle-comparison-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.circle-comparison-heading h2 { margin: 0; font-size: 18px; }
+.circle-comparison-heading p { margin: 8px 0 18px; color: #bad1d0; font-size: 13px; }
+.circle-comparison-heading label { display: grid; gap: 6px; font-size: 12px; color: #bad1d0; }
+.circle-comparison-heading select { padding: 8px 12px; border: 1px solid #486069; border-radius: 8px; background: #102226; color: #d1e4e1; font: inherit; }
+.circle-frequency-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.circle-frequency-values > div { display: grid; align-content: start; gap: 8px; padding: 16px; border: 1px solid #29434a; border-radius: 12px; }
+.circle-frequency-values small { color: #a8c2c4; font-size: 11px; }
+.circle-frequency-values strong { color: #d0dcff; font-size: clamp(28px, 3vw, 42px); font-variant-numeric: tabular-nums; }
+.circle-frequency-values strong span { font-size: 18px; }
+.circle-frequency-values .circle-brain-value strong { color: #8ff1d0; }
 .circle-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 .circle-setup .exp-panel { min-width: 0; }
 .circle-fields { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 14px; }
@@ -36,4 +59,6 @@
   .circle-controls { gap: 18px; padding: 18px; }
   .circle-frequency { flex-basis: 100%; }
   .circle-alpha { text-align: left; }
+  .circle-comparison { padding: 18px; }
+  .circle-frequency-values { grid-template-columns: 1fr; }
 }
