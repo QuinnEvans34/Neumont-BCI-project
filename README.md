@@ -9,10 +9,12 @@ AI & Data Club's ten-week showcase project: a virtual ball-and-beam neurofeedbac
 ## Start here
 
 **SSVEP Circle:** choose **SSVEP Circle** in the experience chooser for one
-on/off circle with an in-game color picker and 1–30 Hz frequency slider. The
-bottom panel shows all eight channels' dominant frequencies and alpha powers,
-plus summed alpha power across valid channels. Every trial automatically records
-full-rate EEG, settings/changes, notes, frame timing and metrics, with ZIP export.
+flashing circle (1–30 Hz, any color) and a live readout of the brain's
+frequency: a spectrum chart, the strongest peak and the response (SNR) at the
+flash frequency. It works on any display refresh rate, runs until you stop it,
+and keeps going through packet loss. Record it with the site-wide **Research**
+recording, which logs every flash start, stop and change with per-sample EEG
+flags. Restart the backend after updating.
 See the [SSVEP Circle guide](docs/workspace/dashboard/experiments/ssvep-circle.md).
 
 **Visualizer:** open **05 Visualizer** for live EEG and signal-quality charts,

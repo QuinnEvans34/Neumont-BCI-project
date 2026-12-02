@@ -1,105 +1,104 @@
-"""Known-signal and recording integration checks for the single-circle experiment."""
-import json
-import tempfile
+"""Live spectrum behind SSVEP Circle's brain-frequency readout.
+
+The circle no longer starts an experiment session: it reads a spectrum that is
+always in telemetry and logs its flashes into the site-wide research recording.
+"""
 import unittest
-from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from backend.bands import window_metrics
-from backend.experiments import ExperimentManager
-from backend.main import StartRequest, validate_start
-from backend.test_experiments import CLOCK, NAMES, RATE, Feed, ssvep_config
+from backend import bands
+from backend.main import CHANNELS, RATE, TIMESTAMP, Service, StartRequest
+
+N = int(RATE * bands.LIVE_SECONDS)
 
 
-def config(**changes):
-    settings = dict(frequency_hz=10, color='#9db4ff', duration_s=30,
-                    display=ssvep_config()['ssvep']['display'])
-    settings.update(changes)
-    return dict(kind='ssvep_circle', participant='circle-test', electrodes=NAMES,
-                reference='earlobe', clock=CLOCK, ssvep_circle=settings)
+def sines(hz_list, amp=10.0, n=N, start=0):
+    t = (start + np.arange(n)) / RATE
+    return np.array([amp * np.sin(2 * np.pi * hz * t) for hz in hz_list])
 
 
-class CircleTests(unittest.TestCase):
-    def test_setup_validation(self):
-        validate_start(StartRequest(**config()))
-        # No classifier or posterior-channel requirement for this observation tool.
-        validate_start(StartRequest(**dict(config(), electrodes=[''] * 8)))
-        for changes in (dict(frequency_hz=0), dict(frequency_hz=31), dict(color='red'),
-                        dict(duration_s=0), dict(duration_s=601),
-                        dict(display=dict(ssvep_config()['ssvep']['display'], passed=False))):
-            with self.assertRaises(ValueError, msg=str(changes)):
-                validate_start(StartRequest(**config(**changes)))
-        with self.assertRaises(ValueError):
-            validate_start(StartRequest(**dict(config(), ssvep_circle=None)))
+class LiveSpectrumTests(unittest.TestCase):
+    def test_peaks_land_on_the_sine_frequency_with_its_amplitude(self):
+        hz = [10, 15, 6, 1.5, 30, 12.5, 20, 40]
+        s = bands.live_spectrum(sines(hz) + 0.3 * np.arange(N) / N * 100, RATE)  # plus a slow drift
+        f = np.array(s['freqs_hz'])
+        self.assertEqual((f[0], f[-1]), (1.0, 45.0))
+        self.assertAlmostEqual(f[1] - f[0], 0.5)
+        for target, c in zip(hz, s['channels']):
+            amp = np.array(c['amplitude_uv'])
+            self.assertTrue(c['valid'])
+            self.assertEqual(f[np.argmax(amp)], target)
+            self.assertAlmostEqual(amp.max(), 10, delta=0.6)
 
-    def test_dominant_frequency_and_alpha_are_separate(self):
-        t = np.arange(500) / RATE
-        m = window_metrics(np.array([10 * np.sin(2*np.pi*hz*t) for hz in (10, 15, 6, 1, 30)]), RATE)
-        self.assertEqual([c['dominant_hz'] for c in m], [10, 15, 6, 1, 30])
-        self.assertAlmostEqual(m[0]['alpha'], 50, delta=1)
-        self.assertLess(m[1]['alpha'], 0.01)
+    def test_only_unusable_channels_are_invalid_artifacts_are_flagged(self):
+        x = sines([10] * 8)
+        x[0] = 0
+        x[1, 5] = np.nan
+        x[2, 100] += 900
+        ch = bands.live_spectrum(x, RATE)['channels']
+        self.assertEqual((ch[0]['valid'], ch[0]['reason']), (False, 'Flat signal'))
+        self.assertEqual((ch[1]['valid'], ch[1]['reason']), (False, 'Non-finite samples'))
+        self.assertTrue(ch[2]['valid'])
+        self.assertIn('artifact', ch[2]['reason'])
+        self.assertTrue(all(c['valid'] and c['reason'] is None for c in ch[3:]))
 
-    def run_recording(self, flat=False, gaps=False):
-        with tempfile.TemporaryDirectory() as tmp:
-            manager = ExperimentManager(RATE, 8, Path(tmp))
-            exp = manager.start('ssvep_circle', config(), 'circle-source', 'simulated_eeg', True)
-            try:
-                feed = Feed()
-                manager.events(exp.id, exp.token, [dict(id=1, type='trial_start', trial_id='trial-1', t_browser_ms=feed.now_ms()),
-                    dict(id=2, type='segment_start', trial_id='trial-1', segment_id='seg-1',
-                         frequency_hz=10, color='#9db4ff', t_browser_ms=feed.now_ms())])
-                start, eeg, ts, counters = feed.block(1000)
-                # One rejected channel must not contribute to total alpha.
-                eeg[0] = 0
-                if flat:
-                    eeg[:] = 0
-                manager.on_samples(int(start), eeg, ts, counters, [750] if gaps else [], float(ts[-1]))
-                manager.frames(exp.id, exp.token, dict(trial_id='seg-1', profile_hz=60,
-                    frames=[[i, 1000 + i * 1000 / 60, int(i % 6 < 3)] for i in range(60)]))
-                manager.events(exp.id, exp.token, [dict(id=3, type='segment_end', trial_id='trial-1', segment_id='seg-1', t_browser_ms=feed.now_ms()),
-                    dict(id=4, type='segment_start', trial_id='trial-1', segment_id='seg-2', frequency_hz=12.5, color='#ff0000', t_browser_ms=feed.now_ms()),
-                    dict(id=5, type='trial_end', trial_id='trial-1', reason='Escape pressed', completed=False, t_browser_ms=feed.now_ms())])
-            finally:
-                manager.stop(exp.id, exp.token, 'Escape pressed')
-                self.assertTrue(exp.finished.wait(10))
-            folder = Path(tmp) / exp.id
-            self.assertIsNone(exp.analyzer.error)
-            meta = json.loads((folder / 'metadata.json').read_text(encoding='utf-8'))
-            summary = json.loads((folder / 'summary.json').read_text(encoding='utf-8'))
-            metrics = [json.loads(r) for r in (folder / 'metrics.jsonl').read_text(encoding='utf-8').splitlines()]
-            events = [json.loads(r) for r in (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()]
-            self.assertEqual(summary['recording']['samples'], 1000)
-            self.assertEqual(summary['recording']['frames'], 60)
-            self.assertEqual(summary['recording']['events'], 5)
-            self.assertEqual(summary['state'], 'interrupted')
-            self.assertEqual(meta['settings']['ssvep_circle']['frequency_hz'], 10)
-            self.assertEqual(meta['stimulus']['frame_columns'], ['segment_frame', 't_browser_ms', 'on'])
-            self.assertEqual(events[3]['frequency_hz'], 12.5)
-            self.assertEqual(events[3]['color'], '#ff0000')
-            self.assertTrue(all('alignment' in e for e in events))
-            self.assertGreater(len(metrics), 0)
-            latest = metrics[-1]
-            self.assertEqual(latest, summary['analysis']['latest'])
-            if flat or gaps:
-                self.assertEqual(latest['valid_channels'], 0)
-                self.assertIsNone(latest['total_alpha_uv2'])
-                self.assertTrue(all(not c['valid'] for c in latest['channels']))
-            else:
-                self.assertEqual(latest['valid_channels'], 7)
-                self.assertAlmostEqual(latest['total_alpha_uv2'], sum(c['alpha'] for c in latest['channels'] if c['valid']))
-                self.assertEqual(latest['channels'][0]['reason'], 'Flat signal')
-                self.assertIn('dominant_hz', latest['channels'][1])
-            self.assertEqual(manager.folder(exp.id), folder.resolve())
 
-    def test_records_raw_eeg_settings_changes_frames_and_channel_metrics(self):
-        self.run_recording()
+def batch(n, start, counter_start=None, hz=10):
+    data = np.zeros((24, n))
+    data[0] = (np.arange(n) + (start if counter_start is None else counter_start)) % 256
+    data[CHANNELS] = sines([hz] * 8, n=n, start=start)
+    data[TIMESTAMP] = 1000 + (start + np.arange(n)) / RATE
+    return data
 
-    def test_all_rejected_channels_have_missing_total_not_zero(self):
-        self.run_recording(flat=True)
 
-    def test_packet_gap_invalidates_metrics(self):
-        self.run_recording(gaps=True)
+class ServiceSpectrumTests(unittest.TestCase):
+    def live_service(self):
+        s = Service()
+        s.enabled = True
+        s.source = 'live'
+        s.session_id = 'S'
+        s.board = MagicMock()
+        return s
+
+    def test_spectrum_is_in_telemetry_without_any_experiment_or_calibration(self):
+        s = self.live_service()
+        with patch('backend.main.time.monotonic', return_value=100):
+            self.assertIsNone(s.status()['spectrum'])  # not enough samples yet
+            s.ingest(batch(N, 0))
+            spec = s.status()['spectrum']
+        self.assertIsNone(s.status()['experiment'])
+        self.assertFalse(s.status()['calibrated'])
+        self.assertEqual((spec['sample_start'], spec['sample_end']), (0, N))
+        self.assertIsNone(spec['gap'])
+        f = spec['freqs_hz']
+        self.assertEqual(f[int(np.argmax(spec['channels'][7]['amplitude_uv']))], 10)
+        # Cached per sample count: the same object until new samples arrive.
+        self.assertIs(s.live_spectrum(), spec)
+
+    def test_packet_loss_is_reported_but_the_spectrum_keeps_updating(self):
+        s = self.live_service()
+        with patch('backend.main.time.monotonic', return_value=100):
+            s.ingest(batch(N, 0))
+            # Cyton counter skips 7 packets: lost samples.
+            s.ingest(batch(125, N, counter_start=N + 7))
+            spec = s.status()['spectrum']
+        self.assertTrue(spec['gap'])
+        self.assertEqual(spec['sample_end'], N + 125)
+        self.assertTrue(all(c['valid'] for c in spec['channels']))
+        self.assertIsNone(s.error)
+        self.assertTrue(s.enabled)
+
+    def test_score_only_simulation_has_no_spectrum(self):
+        s = Service()
+        s.enabled = True
+        s.source = 'synthetic'
+        self.assertIsNone(s.status()['spectrum'])
+
+    def test_circle_is_no_longer_an_experiment_session(self):
+        with self.assertRaises(Exception):
+            StartRequest(kind='ssvep_circle', electrodes=[''] * 8, clock=dict(offset_ms=0, rtt_ms=1))
 
 
 if __name__ == '__main__':

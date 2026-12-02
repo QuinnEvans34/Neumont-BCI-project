@@ -12,6 +12,7 @@ This compatible feature adds two Cairn wind controls beside the firefly toggle. 
 - Research recording schema 3 captures initial settings, timestamped old/new changes (including paused changes), current settings in game-state rows, and effective thresholds. CSV, SQLite, Both and ZIP exports retain them.
 - Existing schema-1/2 recordings remain readable/exportable; absent wind settings stay unknown and exports retain their original columns.
 - The development preview exposes both controls for checking forced gusts.
+- **SSVEP Circle** is now a live tool: clock-timed flashing on any display refresh rate, no display check or timer, a live brain-frequency spectrum (peak and SNR at the flash frequency) from an always-on telemetry spectrum, and no stop on packet loss. Its per-trial experiment recording was removed; flashes are logged into the site-wide Research recording (`circle_flash_started`/`ended` events and `circle_flash_*` columns in the derived `eeg_flags` table). See the [SSVEP Circle guide](dashboard/experiments/ssvep-circle.md).
 
 ## Release record
 

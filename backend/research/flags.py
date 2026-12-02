@@ -2,7 +2,7 @@
 
 Built at export from events.csv: game events are replayed in occurrence order
 through a small state machine (round, stones, hand, bug, gust, flicker,
-tumble ...), and each state change is placed on the first EEG sample of its
+tumble, SSVEP Circle flash ...), and each state change is placed on the first EEG sample of its
 acquisition at or after the event's sample_estimate. The output has one row per
 eeg.csv row, in the same order. Nothing here changes the stored recording.
 """
@@ -36,12 +36,13 @@ class FlagState:
               'cairn_hand_phase', 'cairn_steady', 'cairn_bug_active', 'cairn_bug_id', 'cairn_bug_strength',
               'cairn_bug_path', 'cairn_bug_direction', 'cairn_gust_active', 'cairn_gust_peak', 'cairn_gust_id',
               'cairn_gust_strength', 'cairn_gust_direction', 'cairn_flicker_on', 'cairn_flicker_hz',
-              'cairn_flicker_id', 'cairn_tumbling', 'garden_growing')
+              'cairn_flicker_id', 'cairn_tumbling', 'garden_growing', 'circle_flash_on', 'circle_flash_hz',
+              'circle_flash_id')
 
     def __init__(self):
         self.v = dict.fromkeys(self.FIELDS)
         for k in ('round_active', 'round_paused', 'cairn_bug_active', 'cairn_gust_active', 'cairn_gust_peak',
-                  'cairn_flicker_on', 'cairn_tumbling', 'garden_growing'):
+                  'cairn_flicker_on', 'cairn_tumbling', 'garden_growing', 'circle_flash_on'):
             self.v[k] = False
 
     def values(self):
@@ -125,6 +126,11 @@ class FlagState:
             v['garden_growing'] = True
         elif t == 'growth_stopped':
             v['garden_growing'] = False
+        elif t == 'circle_flash_started':
+            v.update(circle_flash_on=True, circle_flash_hz=p.get('hz'), circle_flash_id=p.get('flash_id'))
+        elif t == 'circle_flash_ended':
+            if p.get('flash_id') in (None, v['circle_flash_id']):
+                v.update(circle_flash_on=False, circle_flash_hz=None, circle_flash_id=None)
 
 
 def build(reader):

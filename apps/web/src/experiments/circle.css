@@ -11,7 +11,18 @@
 .circle-timing { display: grid; gap: 6px; font-variant-numeric: tabular-nums; }
 .circle-timing small, .circle-alpha small { color: #8ca7aa; font-size: 11px; }
 .circle-timing strong { font-size: 22px; color: #d0dcff; }
-.circle-controls .circle-stop { background: #a14843; color: white; margin: 0; }
+.circle-controls .circle-stop { background: #a14843; color: white; margin: 0; min-width: 150px; }
+.circle-controls .circle-start { margin: 0; min-width: 150px; }
+.circle-readout-controls { display: flex; gap: 14px; flex-wrap: wrap; }
+.circle-flash-response strong { color: #ffd88a; }
+.circle-frequency-values.paused strong, .circle-spectrum.paused { opacity: 0.45; }
+.circle-spectrum { display: block; width: 100%; height: auto; margin-top: 18px; }
+.circle-spectrum text { fill: #8ca7aa; font-size: 13px; }
+.circle-spectrum .flash-marker { stroke: #ffd88a; stroke-width: 1.5; stroke-dasharray: 6 5; opacity: 0.55; }
+.circle-spectrum .flash-marker.on { stroke-dasharray: none; opacity: 0.9; }
+.circle-spectrum .flash-marker.harmonic { stroke-dasharray: 2 6; opacity: 0.45; }
+.circle-spectrum .flash-label { fill: #ffd88a; }
+.circle-warning { margin: 10px 0 0; font-size: 12px; }
 .circle-comparison { padding: 22px 26px; border-top: 1px solid #29434a; background: #0b1b20; }
 .circle-comparison-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
 .circle-comparison-heading h2 { margin: 0; font-size: 18px; }

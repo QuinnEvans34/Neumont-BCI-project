@@ -47,3 +47,39 @@ def window_metrics(window, rate):
         m['dominant_hz'] = float(f[search[np.argmax(psd[search])]])
         out.append(m)
     return out
+
+
+# ---------------------------------------------------------------- live display spectrum
+LIVE_SECONDS = 2.0
+LIVE_RANGE_HZ = (1.0, 45.0)
+LIVE_METHOD = ('Latest 2 s of full-rate EEG per channel: linear detrend, Hann window, one-sided amplitude '
+               'spectrum in µV (a steady sine of amplitude A reads ≈A at its bin), 0.5 Hz bins from 1–45 Hz. '
+               'Display only: packet gaps and large artifacts are flagged, not rejected.')
+
+
+def live_spectrum(window, rate):
+    """Amplitude spectra for a live display. window: (channels, samples) µV.
+
+    Never rejects a window for artifacts or gaps (the caller flags those); only
+    channels with no usable data (non-finite or flat) are marked invalid.
+    """
+    x = np.asarray(window, dtype=float)
+    n = x.shape[1]
+    f = np.fft.rfftfreq(n, 1 / rate)
+    keep = (f >= LIVE_RANGE_HZ[0]) & (f <= LIVE_RANGE_HZ[1])
+    w = np.hanning(n)
+    t = np.arange(n)
+    channels = []
+    for row in x:
+        if not np.isfinite(row).all():
+            channels.append(dict(valid=False, reason='Non-finite samples', amplitude_uv=None, ptp_uv=None))
+            continue
+        r = row - np.polyval(np.polyfit(t, row, 1), t)
+        if float(np.std(r)) <= FLAT_STD_UV:
+            channels.append(dict(valid=False, reason='Flat signal', amplitude_uv=None, ptp_uv=None))
+            continue
+        amp = 2 * np.abs(np.fft.rfft(r * w)) / w.sum()
+        ptp = float(np.ptp(r))
+        channels.append(dict(valid=True, reason='Large artifact (≥500 µV p-p)' if ptp >= MAX_PTP_UV else None,
+                             amplitude_uv=[round(float(v), 4) for v in amp[keep]], ptp_uv=round(ptp, 1)))
+    return dict(freqs_hz=[round(float(v), 3) for v in f[keep]], channels=channels)

@@ -186,7 +186,7 @@ TABLES: dict[str, list[tuple]] = {
         ('producer_seq', 'INTEGER', '', 'Producer sequence (browser owner or server)'),
         ('producer', 'TEXT', '', 'browser | server'),
         ('type', 'TEXT', '', 'Event type (see dictionary)'),
-        ('game', 'TEXT', '', 'cairn | garden | empty'),
+        ('game', 'TEXT', '', 'cairn | garden | ssvep_circle | empty'),
         ('round_id', 'TEXT', '', 'Round, if any'),
         ('t_browser_ms', 'REAL', 'ms (epoch)', 'Browser occurrence time (model step / frame callback); empty for server events'),
         ('server_wall_s', 'REAL', 's (Unix)', 'Server receipt (or occurrence for server events)'),
@@ -260,6 +260,9 @@ DERIVED: dict[str, list[tuple]] = {
         ('cairn_flicker_id', 'TEXT', '', 'flicker_id of the blinking stretch'),
         ('cairn_tumbling', 'BOOL', '', '1 between tumble_started and tumble_settled (collapse animation)'),
         ('garden_growing', 'BOOL', '', '1 between growth_started and growth_stopped'),
+        ('circle_flash_on', 'BOOL', '', '1 between circle_flash_started and circle_flash_ended (SSVEP Circle flashing)'),
+        ('circle_flash_hz', 'REAL', 'Hz', 'SSVEP Circle requested flash rate while circle_flash_on'),
+        ('circle_flash_id', 'TEXT', '', 'flash_id of the flashing stretch'),
         ('events', 'TEXT', '', 'Semicolon list of event types placed on this sample (first sample at or after the '
                                "event's sample_estimate)"),
         ('event_ids', 'TEXT', '', 'Matching events.event_id values, same order'),
@@ -372,7 +375,7 @@ FLAGS_DOC = (
     'first sample of its acquisition at or after its `sample_estimate`, so flags inherit that estimate\'s '
     '`sample_uncertainty_ms`. Events with no sample estimate (no EEG yet) still update the state, which then shows '
     'from the next placed event or acquisition. Events estimated after the last sample of their acquisition do not '
-    'appear in `events`. Interval flags (bug, gust, flicker, tumble, round) are 1 from the start event\'s sample up '
+    'appear in `events`. Interval flags (bug, gust, flicker, tumble, round, circle flash) are 1 from the start event\'s sample up '
     'to the sample before the end event\'s. Recordings made before an event type existed leave its flags empty or 0.'
 )
 
@@ -405,6 +408,7 @@ EVENT_DOC = [
     '| settle_started / settle_phase_changed / settle_completed / settle_interrupted | browser | Settle-in intro; interrupted reason skipped_by_user (plant follows) or why it was abandoned |',
     '| growth_started / growth_stopped | browser (Garden model gate) | Growth drive became non-zero / stopped. stopped reason: score_at_or_below_baseline, full_growth, input_unusable, paused_by_user, tab_hidden, left_game, session_changed, or a reset reason |',
     '| stage_changed / full_bloom | browser (Garden model step) | Stage crossing (sprout, growing, blooming) and growth reaching 1 (a milestone; capture continues) |',
+    '| circle_flash_started / circle_flash_ended | browser (SSVEP Circle frame callback) | One stretch of the flashing circle at a fixed frequency and color. started: flash_id, hz, color, start_ms, the square-wave formula that rebuilds the on/off state of every frame, measured display refresh, circle geometry and partial_start (already flashing when capture began). ended: hz, duration_ms, cycles, frames drawn, observed flash rate; reason stopped, escape, settings_changed, tab_hidden, left_page. Any frequency or color change ends one stretch and starts the next. Software frame timing; optical onset not verified |',
     '| relation_changed | browser | Displayed relative-alpha vs baseline relation changed (computed relation, not an emotional state) |',
     '| pace_changed / breathing_guide_changed / breath_phase_changed / audio_setting_changed / audio_effective_changed / reduced_motion_changed / settle_in_setting_changed / target_minutes_changed | browser | Garden settings (old/new values) and effective states. breath_phase_changed is the visual guide, never measured respiration. audio_effective_changed.reason: playing, off, paused, muted_by_experiment, blocked_or_suspended_by_browser |',
     '',

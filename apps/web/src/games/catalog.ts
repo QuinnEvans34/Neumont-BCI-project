@@ -73,11 +73,11 @@ export const GAMES: GameInfo[] = [
     id: "ssvep_circle",
     kind: "experiment",
     title: "SSVEP Circle",
-    blurb: "One flashing circle. Choose its color and frequency, watch channel frequencies and total alpha, and record every trial.",
+    blurb: "One flashing circle at any frequency and color, with the brain's frequency shown live. Runs until you stop it.",
     cta: "Open setup",
     resume: "Open setup",
     requires: "raw-eeg",
-    requirement: "Needs fresh raw EEG and a display check. No alpha baseline required.",
+    requirement: "Raw EEG for the brain readout. Any display; no baseline or timer. Record with Research mode.",
   },
 ];
 

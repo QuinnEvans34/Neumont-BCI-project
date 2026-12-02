@@ -1,87 +1,100 @@
 # SSVEP Circle
 
-Open **Choose → SSVEP Circle → Open setup**. This is a single-target observation
-experiment, alongside the existing three-card CCA experiment. It does not require
-an alpha baseline or classify what a participant is looking at.
+Open **Choose → SSVEP Circle → Open setup**. One circle flashes on and off at a
+frequency you choose, and the panel underneath shows the brain's frequency
+live. It needs no alpha baseline, no display check and no trial length, and it
+does not classify what anyone is looking at.
 
-1. Connect **Live Cyton**, a recording, or **Simulated EEG** on Connect.
-   Score-only Simulation has no raw EEG and cannot start a trial.
-2. Choose the circle color, a requested frequency from **1–30 Hz** in 0.5 Hz
-   steps, and a trial length from **5–600 seconds** (default 30).
-3. Enter a participant pseudonym, notes, and the actual electrode map/reference.
-4. Read and acknowledge the flashing-stimulus notice. Run **Check display (5 s)**.
-   It requires a steady 60 or 120 Hz callback rate, using the same timing gates
-   as SSVEP Cards. The circle stays steady during this check.
-5. Click **Start recorded trial**. Recording starts before stimulation.
-   The circle turns completely off between colored on phases. Color/frequency
-   controls remain available: each change starts a new timestamped segment on
-   the next display frame, with its phase reset to on.
-6. Stop with **Stop**, **Escape**, or let the configured duration finish.
-   Hiding the tab, resizing the stimulus/display, losing fresh EEG, leaving the
-   experience, a backend failure, or a frame interval greater than 1.5 times
-   the preflight median interrupts stimulation. Nothing automatically resumes.
-   Hiding/resizing requires a fresh display check.
-7. Wait for **Saved**, then **Export recording (.zip)**. Each new trial creates
-   a separate UUID folder under `data/experiments/` (or `BCI_EXPERIMENTS_DIR`).
-   Past trials can also be inspected/exported through **05 Visualizer**.
+## Use it
 
-The readings at the bottom show all eight channels, mapped electrode labels,
-dominant frequencies, alpha powers, rejection reasons, and **total alpha**:
+1. Connect **Live Cyton**, a recording, or **Simulated EEG** on Connect for the
+   brain readout. The circle itself works without any input.
+2. Choose a color and a frequency from **1–30 Hz** (0.5 Hz steps). Both stay
+   adjustable while flashing and are remembered in this browser.
+3. Tick the flashing-stimulus notice, then click **Start flashing**.
+4. It runs until you click **Stop** or press **Esc**. There is no timer.
 
-- Metrics use full-rate EEG, not the decimated waveform display: two-second
-  mean-removed, Hann-windowed periodograms, updated every 0.5 seconds.
-- Dominant frequency is the strongest spectral bin in **1–45 Hz**, with 0.5 Hz
-  resolution. It is a descriptive peak, not evidence that the circle was detected.
-- Alpha is integrated **8–<12 Hz** power in µV². Total alpha is the **sum of
-  valid-channel alpha powers**. Flat, non-finite, excessive-amplitude, and
-  packet-discontinuous windows are excluded. With no valid channels the total
-  is missing, not zero. This is different from the calibrated game's median
-  relative-alpha feature.
-- Readings are available after the first complete recorded window. After
-  stopping they are explicitly labeled as the last recorded window.
+Nothing else stops it. Packet loss, a stalled headset, a disconnected backend,
+resizing the window and slow frames all leave it flashing. The readout says
+what is wrong instead. A hidden tab draws nothing; the circle carries on when
+the tab is visible again.
 
-## Recording contents
+**Any display works.** The square wave follows the clock: each frame shows the
+on/off state for the moment it is drawn, so 60, 75, 144 Hz or variable-refresh
+displays all give the requested rate on average. Frames limit how sharply each
+edge lands. Frequencies above half the refresh rate cannot be shown cleanly and
+the page warns about that. The **Display** readout measures the refresh rate
+continuously, and **Measured flash rate** comes from the last ~3 s of onsets.
+Optical timing is not verified without a photodiode.
 
-| File | Contents |
+## Brain frequency readout
+
+The backend computes a spectrum of the latest 2 s of full-rate EEG for every
+channel, all the time (no session needed), and sends it with telemetry
+4 times a second. The page shows:
+
+- **Spectrum chart** from 1–45 Hz with the flash frequency (solid line while
+  flashing) and its 2× harmonic marked.
+- **Strongest peak (3–45 Hz):** the largest bin, skipping slow drift.
+- **At flash frequency:** amplitude in the flash bin and its **SNR**, the ratio
+  to bins 1–3 Hz away. Bins right beside it are skipped because of window
+  leakage. An SSVEP shows as SNR well above 1 while flashing and near 1 when
+  not, so compare the two. The 2× harmonic SNR is shown too.
+- **Channel:** defaults to the average of channels labelled O/PO in
+  **Electrode labels**, or all channels if none are labelled. Any single
+  channel can be picked. Averages include only channels with usable data.
+- **Averaging:** off (one 2 s window), last 4 s (default) or last 10 s. Longer
+  averaging is steadier but slower to respond.
+
+Method: linear detrend, Hann window, one-sided amplitude spectrum in µV (a
+steady sine of amplitude A reads ≈A), 0.5 Hz bins, unfiltered. Only flat or
+non-finite channels are left out. Packet gaps and ≥500 µV artifacts are
+flagged above the chart and never stop or blank it. If EEG stops arriving, the
+last spectrum stays on screen, dimmed and labelled *paused*.
+
+With **Simulated EEG**, a checkbox (on by default) makes the simulator add a
+6 µV response at the flash frequency on CH6–CH8 while flashing. This tests the
+pipeline only and is not evidence about a person. Replay cannot respond to
+the circle at all.
+
+## Recording
+
+The circle no longer has its own recording. Use the site-wide **Research**
+recording in the top bar (see the [operating guide](../devtools/operating.md)).
+Start it before or during flashing in the same window. It captures full-rate
+EEG and the circle's events:
+
+| Event | Payload |
 | --- | --- |
-| `metadata.json` | Participant, electrode map, reference, source mode, acquisition session, sample rate/units, initial color/frequency/duration, display-check measurements and criteria, clock synchronization history, stimulus/metric definitions, final state/reason |
-| `eeg.csv` | Every raw EEG sample delivered during recording, with absolute sample index, source timestamp, packet counter, and eight channel values |
-| `events.jsonl` | Notice acceptance, setup notes, trial start/end, each segment start/end, color/frequency/geometry, software event-to-sample alignment, stop/interruption reasons, and periodic clock updates |
-| `frames.jsonl` | Per-segment batches of `[segment_frame, t_browser_ms, on]`, where `on` is 0 or 1; the batch's `trial_id` identifies the segment, and its `segment_start` event links it to the overall trial |
-| `metrics.jsonl` | Absolute sample bounds, per-channel validity, dominant Hz, RMS and theta/alpha/beta power, valid-channel count and summed alpha power |
-| `summary.json` | Trial state/reason, saved sample/event/frame counts, analysis status, final channel/alpha window and method |
-| `predictions.jsonl` | Empty: this experience has no classifier |
+| `circle_flash_started` | `flash_id`, `hz`, `color`, `start_ms`, square-wave formula (`waveform`), measured display refresh, circle geometry, `partial_start` (already flashing when the recording began) |
+| `circle_flash_ended` | `flash_id`, `hz`, `color`, `duration_ms`, `cycles`, `frames`, measured `observed_hz`; reason `stopped`, `escape`, `settings_changed`, `tab_hidden` or `left_page` |
 
-Segment end events include actual callback-based observed cycle frequency,
-worst frame interval and frame count. Frames are uploaded incrementally, and
-pending frames/events are drained before a normal stop/navigation closes the
-recording. A delivery failure interrupts the trial rather than reporting successful
-completion. Abrupt browser/process termination can lose pending browser data;
-the existing owner-heartbeat watchdog retains the backend's partial recording.
+Each frequency or color change ends one stretch and starts the next at the
+same frame. The square-wave formula lets you rebuild the circle's on/off state
+for any time from `start_ms`. In the export, `eeg_flags.csv` adds
+`circle_flash_on`, `circle_flash_hz` and `circle_flash_id` to every EEG sample,
+so you can split the EEG into flashing and non-flashing stretches by frequency.
 
-The square wave is sampled at display frames. Frequencies that do not divide
-the refresh rate use differing numbers of frames per on/off interval; average
-frequency and duty cycle are therefore limited by display sampling. The displayed
-observed rate is calculated from rising-edge callback timestamps within the
-current segment. **Optical timing remains unverified without a photodiode.**
-Replay cannot contain responses to newly shown stimuli; Simulated EEG is only
-for checking acquisition, metrics and recording. Neither validates a participant's
-SSVEP response. This implementation has automated known-signal/recording checks;
-physical-headset, optical-timing and in-browser visual verification remain manual.
+If the recording is owned by another window, this page says so and its
+flashes are not logged.
 
-## Verification (November 4, 2026)
+Old per-trial circle recordings under `data/experiments/` stay on disk and
+can still be exported from **05 Visualizer**.
 
-- Production TypeScript/Vite build passed.
-- 74 frontend tests passed, including every 0.5 Hz slider setting at 60/120 Hz,
-  observed-rate calculation, and the six-experience chooser. The standard `tsx`
-  runner encounters a Windows `os.userInfo()` error in this restricted environment;
-  tests passed in-process with that user-name lookup stubbed (no repository or
-  operating-system settings changed).
-- Five new backend tests passed: setup validation, known spectral peaks/alpha
-  power, recorded settings changes/raw samples/frames/events, all-invalid alpha,
-  and packet-gap rejection. The existing 28 experiment/SSVEP backend tests also passed.
-- Full backend suite: 100 of 103 tests passed. The three errors are in Research
-  tests: Windows symlink privilege and temporary CSV/SQLite file-lock cleanup.
-- React server rendering confirmed one canvas, eight channel rows, color/frequency
-  controls and recording setup. The browser/native automation host was unavailable,
-  so this is not visual or interactive browser verification.
+## Verification (December 2, 2026)
+
+- Frontend: type-check, production build and all 109 tests passed. New tests
+  cover clock-based flashing at 30–240 Hz refresh rates (including 59.94 and
+  jittered frames), refresh estimation, peak and SNR maths, channel averaging,
+  and the readout's live, paused, packet-gap, not-flashing and no-signal states.
+- Backend: new tests cover known-sine spectra and amplitude, flat/non-finite
+  versus artifact channels, spectrum in telemetry without any experiment or
+  calibration, packet loss reported without stopping, and circle flash flags.
+  The full suite ran 116 tests. Four errors are the same Windows-only Research
+  and legacy-CSV failures already present before this change.
+- Running backend with Simulated EEG at a 12 Hz simulated response: CH6–CH8
+  read ≈5.8 µV at 12 Hz (SNR ≈2.7×; frontal channels ≈0.4×) with no experiment
+  session or calibration. A Research recording with circle events exported
+  `eeg_flags.csv` with correct 12 Hz → 15 Hz → off stretches.
+- Not verified: in-browser visuals and interaction, a physical headset and
+  optical timing.

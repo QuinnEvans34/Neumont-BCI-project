@@ -839,11 +839,7 @@ export default function App() {
                   ? "An SSVEP session is recording"
                   : "",
             },
-            ssvep_circle: {
-              inProgress: false,
-              detail: t?.experiment?.state === "running" && t.experiment.kind === "ssvep_circle"
-                ? "A circle trial is recording" : "",
-            },
+            ssvep_circle: { inProgress: false, detail: "" },
           }}
           onOpen={openGame}
           onConnect={() => navigate("setup")}
