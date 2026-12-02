@@ -263,6 +263,9 @@ DERIVED: dict[str, list[tuple]] = {
         ('circle_flash_on', 'BOOL', '', '1 between circle_flash_started and circle_flash_ended (SSVEP Circle flashing)'),
         ('circle_flash_hz', 'REAL', 'Hz', 'SSVEP Circle requested flash rate while circle_flash_on'),
         ('circle_flash_id', 'TEXT', '', 'flash_id of the flashing stretch'),
+        ('circle2_flash_on', 'BOOL', '', 'Circle 2 flashing; circle_flash_* refers to Circle 1 (legacy events default to Circle 1)'),
+        ('circle2_flash_hz', 'REAL', 'Hz', 'Circle 2 requested flash rate while circle2_flash_on'),
+        ('circle2_flash_id', 'TEXT', '', 'Circle 2 flash_id, independent of Circle 1'),
         ('events', 'TEXT', '', 'Semicolon list of event types placed on this sample (first sample at or after the '
                                "event's sample_estimate)"),
         ('event_ids', 'TEXT', '', 'Matching events.event_id values, same order'),
@@ -408,7 +411,7 @@ EVENT_DOC = [
     '| settle_started / settle_phase_changed / settle_completed / settle_interrupted | browser | Settle-in intro; interrupted reason skipped_by_user (plant follows) or why it was abandoned |',
     '| growth_started / growth_stopped | browser (Garden model gate) | Growth drive became non-zero / stopped. stopped reason: score_at_or_below_baseline, full_growth, input_unusable, paused_by_user, tab_hidden, left_game, session_changed, or a reset reason |',
     '| stage_changed / full_bloom | browser (Garden model step) | Stage crossing (sprout, growing, blooming) and growth reaching 1 (a milestone; capture continues) |',
-    '| circle_flash_started / circle_flash_ended | browser (SSVEP Circle frame callback) | One stretch of the flashing circle at a fixed frequency and color. started: flash_id, hz, color, start_ms, the square-wave formula that rebuilds the on/off state of every frame, measured display refresh, circle geometry and partial_start (already flashing when capture began). ended: hz, duration_ms, cycles, frames drawn, observed flash rate; reason stopped, escape, settings_changed, tab_hidden, left_page. Any frequency or color change ends one stretch and starts the next. Software frame timing; optical onset not verified |',
+    '| circle_flash_started / circle_flash_ended | browser (SSVEP Circle frame callback) | Per-circle flashing stretches. circle_index is 1 (left/single) or 2 (right); absent in legacy events means 1. Starts include flash_id, hz, color, start_ms, waveform, session_cycle, auto_session, color_cycle (from, to, sweep_s, start_ms, linear_srgb_ping_pong interpolation), display refresh, geometry and partial_start. Color travels between the two endpoints and back, taking sweep_s seconds in each direction. Ends include circle_index, flash_id, duration_ms, waveform cycles, frames and observed_hz; reason stopped, escape, auto_off, session_complete, settings_changed, tab_hidden or left_page. Settings edits close/reopen only that circle. Rest intervals are blank. Optical onset not verified |',
     '| relation_changed | browser | Displayed relative-alpha vs baseline relation changed (computed relation, not an emotional state) |',
     '| pace_changed / breathing_guide_changed / breath_phase_changed / audio_setting_changed / audio_effective_changed / reduced_motion_changed / settle_in_setting_changed / target_minutes_changed | browser | Garden settings (old/new values) and effective states. breath_phase_changed is the visual guide, never measured respiration. audio_effective_changed.reason: playing, off, paused, muted_by_experiment, blocked_or_suspended_by_browser |',
     '',

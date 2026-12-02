@@ -20,6 +20,7 @@ type Props = {
   observedHz: number | null;
   refreshHz: number | null;
   source?: string;
+  label?: string;
 };
 
 const AVERAGING = [
@@ -44,7 +45,7 @@ function useHistory(spectrum: LiveSpectrum | null) {
 }
 
 export default function CircleFrequencyReadout({
-  spectrum, live, electrodes, flashHz, flashing, observedHz, refreshHz, source,
+  spectrum, live, electrodes, flashHz, flashing, observedHz, refreshHz, source, label,
 }: Props) {
   const posterior = electrodes.map((e, i) => (isPosterior(e) ? i : -1)).filter((i) => i >= 0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -85,9 +86,9 @@ export default function CircleFrequencyReadout({
     : !amp ? "No usable signal on the selected channel(s)."
     : `${live ? "Live" : "Paused"} · ${sourceLabel} · updates 4× per second`;
 
-  return <section className="circle-comparison" aria-label="Live brain frequency">
+  return <section className="circle-comparison" aria-label={label ?? "Live brain frequency"}>
     <div className="circle-comparison-heading">
-      <div><h2>Brain frequency</h2><p role="status">{status}</p></div>
+      <div><h2>{label ?? "Brain frequency"}</h2><p role="status">{status}</p></div>
       <div className="circle-readout-controls">
         <label>EEG channel
           <select value={choice} onChange={(e) => setPicked(e.target.value)}>

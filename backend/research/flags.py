@@ -37,12 +37,12 @@ class FlagState:
               'cairn_bug_path', 'cairn_bug_direction', 'cairn_gust_active', 'cairn_gust_peak', 'cairn_gust_id',
               'cairn_gust_strength', 'cairn_gust_direction', 'cairn_flicker_on', 'cairn_flicker_hz',
               'cairn_flicker_id', 'cairn_tumbling', 'garden_growing', 'circle_flash_on', 'circle_flash_hz',
-              'circle_flash_id')
+              'circle_flash_id', 'circle2_flash_on', 'circle2_flash_hz', 'circle2_flash_id')
 
     def __init__(self):
         self.v = dict.fromkeys(self.FIELDS)
         for k in ('round_active', 'round_paused', 'cairn_bug_active', 'cairn_gust_active', 'cairn_gust_peak',
-                  'cairn_flicker_on', 'cairn_tumbling', 'garden_growing', 'circle_flash_on'):
+                  'cairn_flicker_on', 'cairn_tumbling', 'garden_growing', 'circle_flash_on', 'circle2_flash_on'):
             self.v[k] = False
 
     def values(self):
@@ -127,10 +127,13 @@ class FlagState:
         elif t == 'growth_stopped':
             v['garden_growing'] = False
         elif t == 'circle_flash_started':
-            v.update(circle_flash_on=True, circle_flash_hz=p.get('hz'), circle_flash_id=p.get('flash_id'))
+            prefix = 'circle2' if p.get('circle_index') == 2 else 'circle'
+            v.update({f'{prefix}_flash_on': True, f'{prefix}_flash_hz': p.get('hz'),
+                      f'{prefix}_flash_id': p.get('flash_id')})
         elif t == 'circle_flash_ended':
-            if p.get('flash_id') in (None, v['circle_flash_id']):
-                v.update(circle_flash_on=False, circle_flash_hz=None, circle_flash_id=None)
+            prefix = 'circle2' if p.get('circle_index') == 2 else 'circle'
+            if p.get('flash_id') in (None, v[f'{prefix}_flash_id']):
+                v.update({f'{prefix}_flash_on': False, f'{prefix}_flash_hz': None, f'{prefix}_flash_id': None})
 
 
 def build(reader):

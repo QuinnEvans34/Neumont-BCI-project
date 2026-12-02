@@ -1,7 +1,74 @@
 // SSVEP Circle: flashing schedule, display-rate estimate and live-spectrum math.
 // Pure functions (no DOM) so they can be tested deterministically.
 
-export type CircleSettings = { frequency_hz: number; color: string };
+export type AutoSessionSettings = {
+  enabled: boolean; off_s: number; start_on_s: number; added_on_s: number; cycles: number;
+};
+export type ColorCycleSettings = { enabled: boolean; from: string; to: string; sweep_s: number };
+export type CircleSettings = {
+  frequency_hz: number; color: string; auto: AutoSessionSettings; color_cycle: ColorCycleSettings;
+};
+export type CirclePhase = { phase: "on" | "off" | "complete"; cycle: number; remaining_s: number | null };
+
+export function defaultCircleSettings(second = false): CircleSettings {
+  const color = second ? "#ffb49d" : "#9db4ff";
+  return { frequency_hz: second ? 15 : 10, color,
+    auto: { enabled: false, off_s: 10, start_on_s: 5, added_on_s: 5, cycles: 10 },
+    color_cycle: { enabled: false, from: color, to: second ? "#ff66a8" : "#8ff1d0", sweep_s: 5 } };
+}
+
+/** Validate persisted settings, including migration from the original single-circle format. */
+export function normalizeCircleSettings(raw: unknown, second = false): CircleSettings {
+  const d = defaultCircleSettings(second);
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<CircleSettings>;
+  const num = (v: unknown, fallback: number, min: number, max: number, step: number) =>
+    typeof v === "number" && Number.isFinite(v) && v >= min && v <= max
+      ? Number((Math.round(v / step) * step).toFixed(3)) : fallback;
+  const color = (v: unknown, fallback: string) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+  return {
+    frequency_hz: num(r.frequency_hz, d.frequency_hz, 1, 30, 0.5), color: color(r.color, d.color),
+    auto: { enabled: r.auto?.enabled === true,
+      off_s: num(r.auto?.off_s, d.auto.off_s, 0, 3600, 0.1),
+      start_on_s: num(r.auto?.start_on_s, d.auto.start_on_s, 0.1, 3600, 0.1),
+      added_on_s: num(r.auto?.added_on_s, d.auto.added_on_s, 0, 3600, 0.1),
+      cycles: num(r.auto?.cycles, d.auto.cycles, 1, 1000, 1) },
+    color_cycle: { enabled: r.color_cycle?.enabled === true,
+      from: color(r.color_cycle?.from, d.color_cycle.from), to: color(r.color_cycle?.to, d.color_cycle.to),
+      sweep_s: num(r.color_cycle?.sweep_s, d.color_cycle.sweep_s, 0.1, 3600, 0.1) },
+  };
+}
+
+/** Absolute elapsed time avoids accumulated timer drift, including skipped/hidden frames.
+ * A cycle includes its final off interval. Search cumulative arithmetic-series durations.
+ */
+export function circlePhase(elapsed_s: number, config: AutoSessionSettings): CirclePhase {
+  if (!config.enabled) return { phase: "on", cycle: 1, remaining_s: null };
+  const elapsed = Math.max(0, elapsed_s);
+  const end = (n: number) => n * (config.start_on_s + config.off_s) + config.added_on_s * n * (n - 1) / 2;
+  if (elapsed >= end(config.cycles)) return { phase: "complete", cycle: config.cycles, remaining_s: 0 };
+  let lo = 0, hi = config.cycles;
+  while (lo + 1 < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (end(mid) <= elapsed) lo = mid; else hi = mid;
+  }
+  const onEnd = end(lo) + config.start_on_s + lo * config.added_on_s;
+  return elapsed < onEnd
+    ? { phase: "on", cycle: lo + 1, remaining_s: onEnd - elapsed }
+    : { phase: "off", cycle: lo + 1, remaining_s: end(lo + 1) - elapsed };
+}
+
+/** Linear sRGB interpolation, from → to → from. sweep_s is one direction. */
+export function circleColor(elapsed_s: number, settings: CircleSettings) {
+  const c = settings.color_cycle;
+  if (!c.enabled) return settings.color;
+  const phase = ((Math.max(0, elapsed_s) / c.sweep_s) % 2);
+  const mix = phase <= 1 ? phase : 2 - phase;
+  const rgb = [1, 3, 5].map((i) => {
+    const a = parseInt(c.from.slice(i, i + 2), 16), b = parseInt(c.to.slice(i, i + 2), 16);
+    return Math.round(a + (b - a) * mix).toString(16).padStart(2, "0");
+  });
+  return `#${rgb.join("")}`;
+}
 
 export const FREQ_MIN = 1;
 export const FREQ_MAX = 30;

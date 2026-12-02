@@ -1,27 +1,19 @@
-﻿# Current workspace version
+# Current workspace version
 
-Version: 0.2.0
+Version: 0.3.0
 
 ## Overview
 
-This compatible feature adds two Cairn wind controls beside the firefly toggle. It matches `package.json` and both root version fields in `package-lock.json`.
+SSVEP Circle now supports automatic sessions, color sweeps and two independent circles.
 
-- **Wind off completely** removes ambient wind force, gust pushes, wind visuals and gust reductions to both tumble thresholds.
-- **Wind does not lower tumble thresholds** keeps wind forces and visuals while preserving the level's normal sway-fall and Go-mode landing limits.
-- Both settings default off, persist per browser and apply immediately. Wind-off takes priority when both are on.
-- Research recording schema 3 captures initial settings, timestamped old/new changes (including paused changes), current settings in game-state rows, and effective thresholds. CSV, SQLite, Both and ZIP exports retain them.
-- Existing schema-1/2 recordings remain readable/exportable; absent wind settings stay unknown and exports retain their original columns.
-- The development preview exposes both controls for checking forced gusts.
-- **SSVEP Circle** is now a live tool: clock-timed flashing on any display refresh rate, no display check or timer, a live brain-frequency spectrum (peak and SNR at the flash frequency) from an always-on telemetry spectrum, and no stop on packet loss. Its per-trial experiment recording was removed; flashes are logged into the site-wide Research recording (`circle_flash_started`/`ended` events and `circle_flash_*` columns in the derived `eeg_flags` table). See the [SSVEP Circle guide](dashboard/experiments/ssvep-circle.md).
+- Automatic start / stop has off time, starting on time, time added per cycle and cycle count. One cycle is an on interval plus an off interval, including the final rest. Disabled means continuous flashing until Stop or Esc.
+- Each circle has its own frequency, fixed color, optional color range and seconds per color sweep, and optional session schedule. Circle count and timing are locked while running; frequency and color remain adjustable.
+- Two circles share a display clock, with independent phase, completion, measured rates and EEG frequency readouts. One circle can finish while the other continues.
+- Research events identify the circle, session cycle and color sweep parameters. Derived EEG exports retain the original Circle 1 flags and add independent `circle2_flash_*` flags. Stored recording tables remain schema 3; legacy events without a circle index are Circle 1.
+- Existing single-circle browser settings migrate automatically. The simulator lets researchers choose which circle is the gaze target.
 
 ## Release record
 
-Prepared 2026-11-18 on `codex/cairn-wind-controls`, based on fetched `origin/main`. Version `0.2.0` supersedes [0.1.2](../archive/versions/0.1.2/README.md) with a minor increment under the [release rules](../archive/logs/releases.md). This branch still requires a passing pull request before merging into `main`.
+Prepared December 2, 2026 on `codex/ssvep-circle-session-modes`, based on fetched `origin/main`. Version `0.3.0` supersedes [0.2.0](../archive/versions/0.2.0/README.md) with a compatible feature increment under the [release rules](../archive/logs/releases.md). Changes remain on the feature branch for review.
 
-See the [Cairn guide](dashboard/games/cairn/README.md#wind-controls), [recording guide](dashboard/devtools/games-and-ui.md#cairn-instrumentation) and [validation record](../archive/sessions/2026-11-18/cairn-wind-controls.md).
-
-## Updating this document
-
-Every release, including documentation-only changes, advances the shared version under the [release rules](../archive/logs/releases.md). Preserve the outgoing overview in `docs/archive/versions/<version>/README.md`, retain existing archives, and update the [version archive](../archive/versions/README.md). Each overview needs exactly one standalone version declaration and a nonempty Overview section.
-
-Run `npm run version:check` and `npm run version:check-main` before review. The push guard and CI check committed files.
+See the [SSVEP Circle guide](dashboard/experiments/ssvep-circle.md) for controls and recording details.

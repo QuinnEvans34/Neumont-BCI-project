@@ -6,6 +6,10 @@ The dashboard header displays the version from `package.json`, build channel, br
 
 ## Release history
 
+### 0.3.0 - prepared 2026-12-02 (feature branch)
+
+`codex/ssvep-circle-session-modes` adds automatic growing-duration SSVEP Circle sessions, configurable color sweeps and a second independent circle. The prior single-circle continuous mode remains the default. Each circle has separate timing, frequency, colors, measured rates, EEG readout and research flags. Legacy events map to Circle 1; existing stored recording tables are unchanged. See the [guide](../../workspace/dashboard/experiments/ssvep-circle.md), [current overview](../../workspace/version.md) and [outgoing overview](../versions/0.2.0/README.md).
+
 ### 0.2.0 - prepared 2026-11-18 (pending PR)
 
 `codex/cairn-wind-controls` adds compatible Cairn wind controls, so this uses the required minor increment from `0.1.2`. Both default off. Wind-off removes forces, visuals and gust threshold reductions; threshold-only preserves forces/visuals and disables reductions to both tumble limits. Settings persist per browser and are recorded at round start, on changes and in game-state rows across CSV/SQLite/ZIP (schema 3). Legacy recordings remain readable/exportable. The same pending release reworks SSVEP Circle into a live tool: any refresh rate, untimed, a live brain-frequency spectrum that survives packet loss, and recording through the site-wide Research recording instead of its own experiment session ([guide](../../workspace/dashboard/experiments/ssvep-circle.md)). See the [current overview](../../workspace/version.md), [outgoing overview](../versions/0.1.2/README.md) and [validation record](../sessions/2026-11-18/cairn-wind-controls.md). This is a feature branch, not a merged production release.
