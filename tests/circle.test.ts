@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   amplitudeFor, circleLit, maxCleanHz, meanSpectra, observedFrequency, peak, refreshRate, responseAt,
   FREQ_MAX, FREQ_MIN, FREQ_STEP, type LiveSpectrum,
+  circlePhase, circleColor, defaultCircleSettings, normalizeCircleSettings,
 } from "../apps/web/src/experiments/circle.ts";
 
 /** Draw the circle at a display's frame times for two seconds; count onsets and lit frames. */
@@ -29,6 +30,61 @@ test("flashing follows the clock, so any refresh rate shows the requested cycles
       assert.ok(Math.abs(duty - 0.5) <= hz / refresh + 0.02, `${hz} Hz at ${refresh} Hz duty ${duty}`);
     }
   }
+});
+
+test("automatic sessions follow growing on times and finish after the final off interval", () => {
+  const config = { ...defaultCircleSettings().auto, enabled: true };
+  let at = 0;
+  for (let cycle = 1; cycle <= 10; cycle++) {
+    const on = cycle * 5;
+    assert.deepEqual(circlePhase(at, config), { phase: "on", cycle, remaining_s: on });
+    assert.equal(circlePhase(at + on - 0.001, config).phase, "on");
+    assert.deepEqual(circlePhase(at + on, config), { phase: "off", cycle, remaining_s: 10 });
+    assert.equal(circlePhase(at + on + 9.999, config).phase, "off");
+    at += on + 10;
+  }
+  assert.equal(at, 375);
+  assert.deepEqual(circlePhase(at, config), { phase: "complete", cycle: 10, remaining_s: 0 });
+  assert.equal(circlePhase(1e9, config).phase, "complete");
+  // A delayed callback skips elapsed intervals instead of extending them.
+  assert.deepEqual(circlePhase(37, config), { phase: "on", cycle: 3, remaining_s: 13 });
+});
+
+test("continuous mode, constant duration, fractional times and zero rest work independently", () => {
+  const auto = { enabled: true, off_s: 0, start_on_s: 0.5, added_on_s: 0, cycles: 3 };
+  assert.deepEqual(circlePhase(0.5, auto), { phase: "on", cycle: 2, remaining_s: 0.5 });
+  assert.equal(circlePhase(1.5, auto).phase, "complete");
+  assert.equal(circlePhase(1e9, { ...auto, enabled: false }).phase, "on");
+  const other = { ...auto, off_s: 1, cycles: 1 };
+  assert.equal(circlePhase(0.5, other).phase, "off");
+  assert.equal(circlePhase(1.5, other).phase, "complete");
+  assert.equal(circleLit(50, 0, 10), false);
+  assert.equal(circleLit(50, 0, 15), false);
+  assert.equal(circleLit(100, 0, 10), true);
+  assert.equal(circleLit(100, 0, 15), false);
+});
+
+test("color sweeps interpolate endpoints and reverse without changing flash timing", () => {
+  const s = defaultCircleSettings();
+  s.color_cycle = { enabled: true, from: "#000000", to: "#ffffff", sweep_s: 2 };
+  assert.equal(circleColor(0, s), "#000000");
+  assert.equal(circleColor(1, s), "#808080");
+  assert.equal(circleColor(2, s), "#ffffff");
+  assert.equal(circleColor(3, s), "#808080");
+  assert.equal(circleColor(4, s), "#000000");
+  assert.equal(circleColor(1e6, s), "#000000");
+  assert.equal(circleColor(1, { ...s, color_cycle: { ...s.color_cycle, enabled: false } }), s.color);
+});
+
+test("saved settings migrate legacy colors and reject invalid session or color values", () => {
+  const s = normalizeCircleSettings({ frequency_hz: 12.5, color: "#123abc" });
+  assert.equal(s.frequency_hz, 12.5);
+  assert.equal(s.color, "#123abc");
+  assert.equal(s.auto.enabled, false);
+  assert.equal(s.color_cycle.enabled, false);
+  const invalid = normalizeCircleSettings({ frequency_hz: Infinity, auto: { start_on_s: 0, off_s: -1, cycles: NaN },
+    color_cycle: { from: "broken", sweep_s: 0 } }, true);
+  assert.deepEqual(invalid, defaultCircleSettings(true));
 });
 
 test("frame jitter and variable refresh do not change the flash rate", () => {

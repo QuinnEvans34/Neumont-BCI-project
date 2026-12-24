@@ -54,7 +54,28 @@
 .circle-alpha strong span { font-size: 15px; }
 .circle-readings table { width: 100%; white-space: nowrap; }
 .circle-experiment summary { cursor: pointer; font-size: 13px; color: #bad1d0; }
+.circle-configs { display: grid; grid-template-columns: minmax(0, 1fr); }
+.circle-configs.dual { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.circle-config { padding: 22px 26px; border-top: 1px solid #29434a; min-width: 0; }
+.circle-config + .circle-config { border-left: 1px solid #29434a; }
+.circle-config-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 20px; }
+.circle-config-heading h2 { font-size: 18px; margin: 0; }
+.circle-config-heading span { color: #8ff1d0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.circle-config > label { display: block; color: #bad1d0; font-size: 13px; margin-bottom: 18px; }
+.circle-toggle { display: flex !important; align-items: center; gap: 10px; color: #bad1d0; font-size: 13px; }
+.circle-toggle input { accent-color: #9db4ff; }
+.circle-auto-fields { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
+.circle-auto-fields:disabled { opacity: 0.65; }
+.circle-numeric-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+.circle-numeric-fields label { display: grid; gap: 6px; color: #bad1d0; font-size: 13px; }
+.circle-numeric-fields input, .circle-sim-target select { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #486069; border-radius: 6px; background: #102226; color: #d1e4e1; padding: 8px; font: inherit; }
+.circle-numeric-fields input[type="color"] { height: 38px; padding: 3px; }
+.circle-numeric-fields .meter-note { grid-column: 1 / -1; margin: 0; }
+.circle-sim-target { display: grid; gap: 8px; color: #bad1d0; font-size: 13px; }
 @media (max-width: 800px) {
+  .circle-configs.dual { grid-template-columns: minmax(0, 1fr); }
+  .circle-config { padding: 18px; }
+  .circle-config + .circle-config { border-left: 0; }
   .circle-setup { grid-template-columns: 1fr; }
   .circle-controls { gap: 18px; padding: 18px; }
   .circle-frequency { flex-basis: 100%; }

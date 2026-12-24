@@ -42,6 +42,21 @@ def table(reader):
 
 
 class FlagTests(unittest.TestCase):
+    def test_two_circle_flags_are_independent_and_ignore_stale_end_events(self):
+        c = dict(game='ssvep_circle', round_id=None)
+        events = [ev('circle_flash_started', 1, 1, circle_index=1, flash_id='L1', hz=10, **c),
+                  ev('circle_flash_started', 1.1, 1, circle_index=2, flash_id='R1', hz=15, **c),
+                  ev('circle_flash_ended', 2, 2, circle_index=1, flash_id='L1', **c),
+                  ev('circle_flash_started', 3, 3, circle_index=1, flash_id='L2', hz=12, **c),
+                  ev('circle_flash_ended', 3.1, 3, circle_index=1, flash_id='L1', **c),
+                  ev('circle_flash_ended', 4, 4, circle_index=2, flash_id='R1', **c),
+                  ev('circle_flash_ended', 5, 5, circle_index=1, flash_id='L2', **c)]
+        rows = table(FakeReader(events, [('A', i) for i in range(6)]))
+        self.assertEqual([r['circle_flash_hz'] for r in rows], [None, 10, None, 12, 12, None])
+        self.assertEqual([r['circle2_flash_hz'] for r in rows], [None, 15, 15, 15, None, None])
+        self.assertEqual([r['circle2_flash_on'] for r in rows], [False, True, True, True, False, False])
+        self.assertEqual(rows[3]['circle_flash_id'], 'L2')
+
     def test_intervals_and_impulses_land_on_the_right_samples(self):
         events = [
             ev('round_started', 1, 2, mode='calm', stones_at_start=0, hand_phase='approach', steady=True),
@@ -130,6 +145,36 @@ class FlagTests(unittest.TestCase):
 
 
 class FlagExportTests(unittest.TestCase):
+    def test_two_circle_metadata_and_flags_survive_all_storage_formats(self):
+        for fmt in ('csv', 'sqlite', 'both'):
+            with self.subTest(fmt=fmt), tempfile.TemporaryDirectory() as tmp:
+                rig = Rig(tmp, fmt)
+                rig.connect_live()
+                rec = rig.start()
+                rig.feed(1)
+                color = dict(enabled=True, **{'from': '#000000', 'to': '#ffffff'}, sweep_s=2,
+                             start_ms=1000, interpolation='linear_srgb_ping_pong')
+                items = [dict(seq=i, kind='event', event_id=f'C{i}', type='circle_flash_started',
+                              game='ssvep_circle', t_browser_ms=time.time() * 1000,
+                              payload=dict(circle_index=i, flash_id=f'F{i}', hz=hz,
+                                           session_cycle=1, color_cycle=color))
+                         for i, hz in ((1, 10), (2, 15))]
+                rig.s.research.items(rec.id, rec.token, items)
+                rig.feed(1)
+                rig.finish(rec)
+                path, _ = rig.store.export_zip(rec.id)
+                with zipfile.ZipFile(path) as z:
+                    files = {Path(n).name: z.read(n) for n in z.namelist()}
+                exported = list(csv.DictReader(io.StringIO(files['eeg_flags.csv'].decode())))
+                concurrent = [r for r in exported if r['circle_flash_on'] == r['circle2_flash_on'] == '1']
+                self.assertTrue(concurrent, fmt)
+                self.assertTrue(all(r['circle_flash_hz'] == '10.0' and r['circle2_flash_hz'] == '15.0'
+                                    for r in concurrent))
+                events = list(csv.DictReader(io.StringIO(files['events.csv'].decode())))
+                payloads = [json.loads(e['payload_json']) for e in events if e['type'] == 'circle_flash_started']
+                self.assertEqual([p['circle_index'] for p in payloads], [1, 2])
+                self.assertTrue(all(p['color_cycle'] == color for p in payloads))
+
     def test_export_has_one_flag_row_per_eeg_row_and_places_game_events(self):
         with tempfile.TemporaryDirectory() as tmp:
             rig = Rig(tmp, 'both')
