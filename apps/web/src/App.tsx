@@ -1,3 +1,5 @@
+import Reference from "./Reference";
+import Settings, { ChannelContext, useDisplay } from "./Settings";
 import { useEffect, useRef, useState } from "react";
 import VersionBadge from "./VersionBadge";
 import Game from "./Game";
@@ -8,7 +10,7 @@ import { gameInfo, isExperiment, type GameId } from "./games/catalog";
 import BilateralExperiment from "./experiments/BilateralExperiment";
 import SsvepExperiment from "./experiments/SsvepExperiment";
 import ContactCheck from "./ContactCheck";
-import ScoringChannels from "./ScoringChannels";
+import ImpedanceCheck from "./ImpedanceCheck";
 import SsvepCircle from "./experiments/SsvepCircle";
 import GateSlider from "./GateSlider";
 import { initialWatch, observeReference, canTick, tickBlocker } from "./games/lifecycle";
@@ -39,14 +41,24 @@ const DEV_CAIRN_TIME_SCALE = (() => {
   const v = Number(new URLSearchParams(location.search).get("cairn-time-scale"));
   return Number.isFinite(v) && v > 0 && v <= 20 ? v : undefined;
 })();
-type Page = "setup" | "calibrate" | "choose" | "play" | "visualizer";
+type Page = "setup" | "calibrate" | "choose" | "play" | "visualizer" | "reference";
+const sitePages = [
+  ["reference", "Reference", "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15"],
+  ["visualizer", "Visualizer", "M3 3v18h18M6 15l5-6 4 3 6-8"],
+  ["experiment", "Experiment", "M8 3h8M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"],
+] as const;
+function sitePage(): Page {
+  return location.hash === "#reference" ? "reference" : location.hash === "#visualizer" ? "visualizer" : "setup";
+}
 type Options = {
   recordings: string[];
   ports: { device: string; description: string }[];
 };
 export default function App() {
-  const [page, setPage] = useState<Page>(() => location.hash === "#visualizer" ? "visualizer" : "setup");
-  const [source, setSource] = useState("replay");
+  const [page, setPage] = useState<Page>(sitePage);
+  const experimentStep = useRef<Page>("setup");
+  const section = page === "reference" || page === "visualizer" ? page : "experiment";;
+  const [source, setSource] = useState("live");
   const [recording, setRecording] = useState("");
   const [port, setPort] = useState("");
   const [options, setOptions] = useState<Options>({
@@ -60,6 +72,7 @@ export default function App() {
   const [receivedAt, setReceivedAt] = useState(0);
   const [now, setNow] = useState(performance.now());
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
   const [hasRound, setHasRound] = useState(false);
@@ -192,7 +205,7 @@ export default function App() {
             if (raw.telemetry) {
               const t: Telemetry = raw.telemetry;
               setTelemetry(t);
-              if (!initialized.current && t.session_id) {
+              if (!initialized.current && t.session_id && t.state !== "disconnected") {
                 initialized.current = true;
                 setSource(t.source);
               }
@@ -235,6 +248,7 @@ export default function App() {
   }, [game, page]);
   const fresh = connected && now - receivedAt <= 2000;
   const t = fresh ? telemetry : null;
+  const display = useDisplay(t?.research?.electrodes);
   const usable = connected && isUsable(frame, receivedAt, now);
   const liveData = useLiveData(frame, t, usable);
   const sameSession = roundSession === t?.session_id;
@@ -259,7 +273,7 @@ export default function App() {
     watch.current = r.watch;
     if (r.invalidate) invalidateGames();
   }, [t?.session_id, t?.calibrating]);
-  async function command(action: string) {
+  async function command(action: string, channels?: number[]) {
     setBusy(true);
     setError("");
     setRunning(false);
@@ -271,7 +285,7 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         ...(action === "connect"
           ? { body: JSON.stringify({ source, recording, serial_port: port }) }
-          : {}),
+          : channels ? { body: JSON.stringify({ channels }), signal: AbortSignal.timeout(5000) } : {}),
       });
       const result = await r.json();
       if (!r.ok) throw Error(result.detail ?? "Command failed");
@@ -279,10 +293,11 @@ export default function App() {
       if (action === "connect") {
         setFrame(null);
         invalidateGames();
-        setPage("calibrate");
+        experimentStep.current = "calibrate";
+        if (sitePage() === "setup") setPage("calibrate");
         window.scrollTo(0, 0);
       }
-      if (action === "calibrate") {
+      if (action === "calibrate" || action === "scoring-channels") {
         setFrame(null);
         invalidateGames("recalibration");
       }
@@ -408,25 +423,45 @@ export default function App() {
       window.scrollTo(0, 0);
     } else start();
   }
+  useEffect(() => {
+    if (section === "experiment") experimentStep.current = page;
+    const onHash = () => {
+      if (testing) {
+        history.replaceState(null, "", "#" + section);
+        return;
+      }
+      const next = sitePage();
+      navigate(next === "setup" ? experimentStep.current : next);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [page, section, testing]);
+
   function navigate(next: Page) {
+    if (testing) return;
     setRunning(false);
     setGardenRunning(false);
     setCairnRunning(false);
     setGardenIntro(false);
+    if (next !== "reference" && next !== "visualizer" && sitePage() !== "setup") {
+      history.pushState(null, "", "#experiment");
+    }
     setPage(next);
     setError("");
     window.scrollTo(0, 0);
   }
+  const activeInput = !!t?.session_id && t.state !== "disconnected";
   const readiness =
     source === "synthetic" ||
     source === "simulated_eeg" ||
     (source === "live" ? Boolean(port) : Boolean(recording && preview));
   return (
+    <ChannelContext.Provider value={display.channels}>
     <main>
       <header>
         <a
           className="brand"
-          href="#"
+          href="#experiment"
           onClick={(e) => {
             e.preventDefault();
             navigate("setup");
@@ -434,24 +469,18 @@ export default function App() {
         >
           AI & DATA CLUB <span>/ BRAIN GAMES</span>
         </a>
-        <span className="header-right">
-        <VersionBadge />
-        <button
-          className={`switch rs-toggle ${researchMode ? "on" : ""}`}
-          aria-pressed={researchMode}
-          onClick={() => setResearchMode(!researchMode)}
-          title="Show recording controls and diagnostics. Turning this on does not start recording."
-        >
-          Research / Dev Mode <i aria-hidden="true" />
-        </button>
-        <span className={`source-pill ${fresh ? "online" : ""}`}>
-          {fresh
-            ? t?.state === "disconnected"
-              ? "No input connected"
-              : sourceName(t?.source)
-            : "Backend offline"}
-        </span>
-        </span>
+        <div className="header-right">
+          {sitePages.map(([id, name, path]) => (
+            <a key={id} href={`#${id}`} className="site-link" aria-label={name}
+              aria-current={section === id ? "page" : undefined} aria-disabled={testing}
+              onClick={e => { if (testing || section === id) e.preventDefault(); }}>
+              <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+              <span aria-hidden="true">{name}</span>
+            </a>
+          ))}
+          <Settings display={display} dev={researchMode} setDev={setResearchMode} />
+        </div>
       </header>
       <ResearchBar
         r={researchCtl}
@@ -462,13 +491,15 @@ export default function App() {
         modeOn={researchMode}
         setModeOn={setResearchMode}
       />
+      {page === "reference" && <Reference />}
+      {section === "experiment" && <div className="session-nav">
       <nav className="steps" aria-label="Session steps">
-        {(["setup", "calibrate", "choose", "play", "visualizer"] as Page[]).map((p, i) => (
+        {(["setup", "calibrate", "choose", "play"] as Page[]).map((p, i) => (
           <button
             key={p}
             className={page === p ? "selected" : ""}
             onClick={() => navigate(p)}
-            disabled={p !== "setup" && p !== "visualizer" && !t?.session_id}
+            disabled={testing || ((p === "choose" || p === "play") && !t?.session_id)}
           >
             <span>0{i + 1}</span>
             {p === "setup"
@@ -477,14 +508,18 @@ export default function App() {
                 ? "Calibrate"
                 : p === "choose"
                   ? "Choose"
-                  : p === "visualizer"
-                    ? "Visualizer"
-                  : isExperiment(game)
-                    ? "Experiment"
-                    : "Play"}
+                  : "Play"}
           </button>
         ))}
       </nav>
+          <span className={`source-pill ${fresh ? "online" : ""}`}>
+            {fresh
+              ? t?.state === "disconnected"
+                ? "No input connected"
+                : sourceName(t?.source)
+              : "Backend offline"}
+          </span>
+      </div>}
       {error && (
         <p role="alert" className="notice error">
           {error}
@@ -504,208 +539,197 @@ export default function App() {
               then bring the same stream into the game.
             </p>
           </section>
-          <div className="source-cards">
-            {[
-              {
-                id: "live",
-                title: "Live headset",
-                text: "Connect to Cyton through its USB radio dongle.",
-              },
-              {
-                id: "replay",
-                title: "Recorded session",
-                text: "Watch your actual EEG recording move through the pipeline.",
-              },
-              {
-                id: "synthetic",
-                title: "Simulation",
-                text: "Generated game score for testing. No headset or baseline required.",
-              },
-              {
-                id: "simulated_eeg",
-                title: "Simulated EEG",
-                text: "Generated raw 8-channel EEG for testing experiments and recordings. No headset.",
-              },
-            ].map((o) => (
-              <button
-                aria-pressed={source === o.id}
-                className={`source-card ${source === o.id ? "chosen" : ""}`}
-                key={o.id}
-                disabled={busy}
-                onClick={() => {
-                  setSource(o.id);
-                  setError("");
-                }}
-              >
-                <small>
-                  {o.id === "live"
-                    ? "HARDWARE"
-                    : o.id === "replay"
-                      ? "LOCAL FILE"
-                      : o.id === "simulated_eeg"
-                        ? "TEST SIGNAL"
-                        : "DEMO"}
-                </small>
-                <h2>{o.title}</h2>
-                <p>{o.text}</p>
-              </button>
-            ))}
-          </div>
-          <section className="panel">
-            <div className="chart-heading">
-              <h2>
-                {source === "replay"
-                  ? "Choose a recording"
-                  : source === "live"
-                    ? "Connect your Cyton"
-                    : "Try the flow"}
-              </h2>
-              <button
-                className="secondary small-button"
-                disabled={busy}
-                onClick={() => void refresh()}
-              >
-                Refresh inputs
-              </button>
+          <div className="connect-layout">
+            <div className="source-cards">
+              {[
+                {
+                  id: "live",
+                  title: "Live headset",
+                  text: "Connect to Cyton through its USB radio dongle.",
+                },
+                {
+                  id: "replay",
+                  title: "Recorded session",
+                  text: "Watch your actual EEG recording move through the pipeline.",
+                },
+                {
+                  id: "synthetic",
+                  title: "Simulation",
+                  text: "Generated game score for testing. No headset or baseline required.",
+                },
+                {
+                  id: "simulated_eeg",
+                  title: "Simulated EEG",
+                  text: "Generated raw 8-channel EEG for testing experiments and recordings. No headset.",
+                },
+              ].map((o) => (
+                <button
+                  aria-pressed={source === o.id}
+                  className={`source-card ${source === o.id ? "chosen" : ""}`}
+                  key={o.id}
+                  disabled={busy || testing}
+                  onClick={() => {
+                    setSource(o.id);
+                    setError("");
+                  }}
+                >
+                  <small>
+                    {o.id === "live"
+                      ? "HARDWARE"
+                      : o.id === "replay"
+                        ? "LOCAL FILE"
+                        : o.id === "simulated_eeg"
+                          ? "TEST SIGNAL"
+                          : "DEMO"}
+                  </small>
+                  <h2>{o.title}</h2>
+                  <p>{o.text}</p>
+                </button>
+              ))}
             </div>
-            {source === "live" && (
-              <>
-                <label htmlFor="port">Cyton dongle port</label>
-                <select
-                  id="port"
-                  value={port}
-                  onChange={(e) => setPort(e.target.value)}
+            <section className="panel">
+              <div className="chart-heading">
+                <h2>
+                  {source === "replay"
+                    ? "Choose a recording"
+                    : source === "live"
+                      ? "Connect your Cyton"
+                      : "Try the flow"}
+                </h2>
+                <button
+                  className="secondary small-button"
+                  disabled={busy || testing}
+                  onClick={() => void refresh()}
                 >
-                  <option value="">
-                    Select the USB dongle · /dev/cu… on Mac
-                  </option>
-                  {options.ports.map((p) => (
-                    <option value={p.device} key={p.device}>
-                      {p.device} · {p.description}
+                  Refresh inputs
+                </button>
+              </div>
+              {source === "live" && (
+                <>
+                  <label htmlFor="port">Cyton dongle port</label>
+                  <select
+                    id="port"
+                    disabled={busy || testing}
+                    value={port}
+                    onChange={(e) => setPort(e.target.value)}
+                  >
+                    <option value="">
+                      Select the USB dongle · /dev/cu… on Mac
                     </option>
-                  ))}
-                </select>
-                <p>
-                  First confirm the headset works in OpenBCI GUI, then close its
-                  board session before connecting here. An open serial session
-                  is not proof of incoming EEG.
-                </p>
-              </>
-            )}
-            {source === "replay" && (
-              <>
-                <label htmlFor="recording">Local BrainFlow recording</label>
-                <select
-                  id="recording"
-                  value={recording}
-                  onChange={(e) => setRecording(e.target.value)}
-                >
-                  {options.recordings.map((p) => (
-                    <option value={p} key={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-                {preview ? (
-                  <>
-                    <p>
-                      {preview.channels} channels · {preview.sample_rate_hz} Hz
-                      · {preview.name}
-                    </p>
-                    <Overview recording={preview} />
-                    {preview.backwards_timestamps > 0 && (
-                      <p className="notice">
-                        This recording contains backwards timestamps.
+                    {options.ports.map((p) => (
+                      <option value={p.device} key={p.device}>
+                        {p.device} · {p.description}
+                      </option>
+                    ))}
+                  </select>
+                  <p>
+                    First confirm the headset works in OpenBCI GUI, then close its
+                    board session before connecting here. An open serial session
+                    is not proof of incoming EEG.
+                  </p>
+                  {port && <button className="secondary" onClick={() => navigate("calibrate")}>
+                    Test impedance before connecting
+                  </button>}
+                </>
+              )}
+              {source === "replay" && (
+                <>
+                  <label htmlFor="recording">Local BrainFlow recording</label>
+                  <select
+                    id="recording"
+                    value={recording}
+                    onChange={(e) => setRecording(e.target.value)}
+                  >
+                    {options.recordings.map((p) => (
+                      <option value={p} key={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                  {preview ? (
+                    <>
+                      <p>
+                        {preview.channels} channels · {preview.sample_rate_hz} Hz
+                        · {preview.name}
                       </p>
-                    )}
-                  </>
-                ) : (
-                  <p>Waiting for a recording preview…</p>
+                      <Overview recording={preview} />
+                      {preview.backwards_timestamps > 0 && (
+                        <p className="notice">
+                          This recording contains backwards timestamps.
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p>Waiting for a recording preview…</p>
+                  )}
+                </>
+              )}
+              {source === "synthetic" && (
+                <p>
+                  Simulation generates a changing assistance value. It is
+                  explicitly labeled throughout the app and never verifies a
+                  headset connection.
+                </p>
+              )}
+              {source === "simulated_eeg" && (
+                <p>
+                  Simulated EEG generates Cyton-shaped 250 Hz samples (noise, a 10
+                  Hz rhythm, and optional test responses you control on the
+                  experiment pages). It flows through the same acquisition,
+                  baseline and recording code as a headset, and is labeled
+                  "Simulated EEG — no headset" everywhere. It is for pipeline
+                  testing, never evidence about a person.
+                </p>
+              )}
+              <div className="actions">
+                <button
+                  disabled={busy || testing || !readiness}
+                  onClick={() => void command("connect")}
+                >
+                  {busy
+                    ? "Opening input…"
+                    : source === "synthetic" || source === "simulated_eeg"
+                      ? "Start simulation"
+                      : source === "replay"
+                        ? "Start playback & inspect"
+                        : "Connect & inspect"}
+                </button>
+                {t?.session_id && (
+                  <button
+                    className="secondary"
+                    onClick={() => navigate("calibrate")}
+                  >
+                    Return to current session
+                  </button>
                 )}
-              </>
-            )}
-            {source === "synthetic" && (
-              <p>
-                Simulation generates a changing assistance value. It is
-                explicitly labeled throughout the app and never verifies a
-                headset connection.
-              </p>
-            )}
-            {source === "simulated_eeg" && (
-              <p>
-                Simulated EEG generates Cyton-shaped 250 Hz samples (noise, a 10
-                Hz rhythm, and optional test responses you control on the
-                experiment pages). It flows through the same acquisition,
-                baseline and recording code as a headset, and is labeled
-                "Simulated EEG — no headset" everywhere. It is for pipeline
-                testing, never evidence about a person.
-              </p>
-            )}
-            <div className="actions">
-              <button
-                disabled={busy || !readiness}
-                onClick={() => void command("connect")}
-              >
-                {busy
-                  ? "Opening input…"
-                  : source === "synthetic" || source === "simulated_eeg"
-                    ? "Start simulation"
-                    : source === "replay"
-                      ? "Start playback & inspect"
-                      : "Connect & inspect"}
-              </button>
-              {t?.session_id && (
-                <button
-                  className="secondary"
-                  onClick={() => navigate("calibrate")}
-                >
-                  Return to current session
-                </button>
-              )}
-              {t?.session_id && (
-                <button
-                  className="secondary"
-                  onClick={() => navigate("choose")}
-                >
-                  Choose an experience
-                </button>
-              )}
-            </div>
-          </section>
+                {t?.session_id && (
+                  <button
+                    className="secondary"
+                    onClick={() => navigate("choose")}
+                  >
+                    Choose an experience
+                  </button>
+                )}
+              </div>
+            </section>
+          </div>
         </>
       )}
       {page === "calibrate" && (
-        <>
-          <section className="intro">
-            <p className="eyebrow">02 / CALIBRATE</p>
-            <h1>
-              {t?.source === "synthetic"
-                ? "Explore the demo."
-                : t?.calibrated
-                  ? "Your baseline is ready."
-                  : "Find your starting point."}
-            </h1>
-            <p>
-              {t?.source === "synthetic"
-                ? "This input is generated. You can go straight to the game."
-                : "Sit comfortably and inspect the signal below. Begin when you are ready; we collect 60 seconds of accepted EEG windows."}
-            </p>
-          </section>
-          <ContactCheck t={t} />
-          <div className="calibration-layout">
-            <SignalPanel telemetry={t} preview={preview} />
-            <aside className="baseline">
-              <p className="eyebrow">YOUR BASELINE</p>
-              <h2>
-                {t?.source === "synthetic"
-                  ? "Bypassed for demo"
-                  : t?.calibrated
-                    ? "Ready to play"
-                    : t?.calibrating
-                      ? "Collecting baseline…"
-                      : "Ready when you are"}
-              </h2>
-              {t?.source !== "synthetic" && (
+        <div className="calibration-layout">
+          <ImpedanceCheck key={port} port={source === "live" ? port : ""} api={API}
+            disabled={busy || testing} setTesting={setTesting}
+            connected={!!t && !["disconnected", "error"].includes(t.state)} />
+          {t?.source === "synthetic" && activeInput
+            ? <details className="panel"><summary>Demo signal graph</summary>
+                <SignalPanel telemetry={t} preview={preview} />
+              </details>
+            : <ContactCheck t={activeInput ? t : null} preview={preview} disabled={busy || testing || !activeInput}
+                onSelect={channels => void command("scoring-channels", channels)} />}
+          <aside className="baseline">
+            <div>
+              <h2>Collect baseline</h2>
+              {t?.source === "synthetic" && activeInput ? <p>Demo input skips calibration.</p> : (
                 <>
                   <strong className="baseline-number">
                     {t?.calibration_seconds ?? 0}
@@ -717,8 +741,7 @@ export default function App() {
                     value={t?.calibration_seconds ?? 0}
                   />
                   <p>
-                    Valid signal time, not a countdown. Rejected windows extend
-                    calibration.
+                    {t?.calibrated ? "Baseline ready." : "Only accepted windows count toward 60 seconds."}
                   </p>
                   <div className="counts">
                     <span>
@@ -733,11 +756,16 @@ export default function App() {
                       Last rejected window: {t.last_rejection}
                     </p>
                   )}
-                  {t && <ScoringChannels t={t} api={API} onSaved={next => { setTelemetry(next); invalidateGames("recalibration"); }} />}
+                </>
+              )}
+            </div>
+            <div>
+              {t?.source !== "synthetic" && (
+                <>
                   {t?.gate_max_ptp_uv != null && (
                     <GateSlider
                       telemetry={t}
-                      disabled={busy || t.calibrating}
+                      disabled={busy || testing || t.calibrating || !activeInput}
                       onSet={setGate}
                     />
                   )}
@@ -758,16 +786,19 @@ export default function App() {
                       </dd>
                     </dl>
                   )}
+                </>
+              )}
+            </div>
+            <div className="baseline-actions">
+              {t?.source !== "synthetic" && (
                   <button
-                    className="secondary"
-                    disabled={busy || !t?.receiving_samples || t?.calibrating || (t?.source === "live" && !t?.scoring_channels?.length)}
+                    disabled={busy || testing || !activeInput || !t?.receiving_samples || t?.calibrating || (t?.source === "live" && !t?.scoring_channels?.length)}
                     onClick={() => void command("calibrate")}
                   >
                     {t?.calibrated || t?.calibration_error
                       ? "Recalibrate"
                       : "Begin baseline"}
                   </button>
-                </>
               )}
               {t?.calibration_error && (
                 <p role="alert" className="notice">
@@ -775,25 +806,21 @@ export default function App() {
                 </p>
               )}
               <button
-                disabled={busy || !t?.session_id}
+                className="secondary" disabled={busy || testing || !activeInput}
                 onClick={() => navigate("choose")}
               >
                 Choose a game
               </button>
-              <p className="hint">
-                Your stream keeps running. Choosing and switching games
-                preserves the session, sample position, and baseline.
-              </p>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => void command("disconnect")}
-              >
-                Disconnect
-              </button>
-            </aside>
-          </div>
-        </>
+              {activeInput ?
+                <button className="secondary" disabled={busy || testing} onClick={() => void command("disconnect")}>
+                  Disconnect
+                </button> :
+                <button className="secondary" disabled={busy || testing} onClick={() => navigate("setup")}>
+                  Back to Connect
+                </button>}
+            </div>
+          </aside>
+        </div>
       )}
       {page === "choose" && (
         <GamePicker
@@ -1122,7 +1149,9 @@ export default function App() {
       <footer>
         Experimental signal-driven experience. This is not a validated
         measurement of stress or health.
+        <VersionBadge />
       </footer>
     </main>
+    </ChannelContext.Provider>
   );
 }

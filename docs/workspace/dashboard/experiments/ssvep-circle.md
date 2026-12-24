@@ -131,7 +131,7 @@ If the recording is owned by another window, this page says so and its
 flashes are not logged.
 
 Old per-trial circle recordings under `data/experiments/` stay on disk and
-can still be exported from **05 Visualizer**.
+can still be exported from **Visualizer** (graph icon).
 
 ## Verification (December 2, 2026)
 

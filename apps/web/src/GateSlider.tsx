@@ -32,7 +32,8 @@ export default function GateSlider({
     }, 300);
   }
   const measured = t.channels.some((c) => c.ptp_uv != null);
-  const passing = t.channels.filter((c) => c.selected !== false && passesGate(c, gate)).length;
+  const selected = t.channels.filter(c => t.scoring_channels?.includes(c.channel) ?? t.source !== "live");
+  const passing = selected.filter(c => passesGate(c, gate)).length;
   const stale =
     t.calibrated &&
     t.baseline_gate_uv != null &&
@@ -63,8 +64,8 @@ export default function GateSlider({
         {t.calibrating
           ? "Fixed while the baseline is collected."
           : "A selected channel must stay below this filtered peak-to-peak limit over 2 seconds. Default: 150 µV. Changing the limit clears the baseline."}{" "}
-        {measured &&
-          `${passing} of ${t.channels.length} channels pass at this gate now.`}
+        {measured && selected.length > 0 &&
+          `${passing} of ${selected.length} selected channels pass at this gate now.`}
       </p>
       {stale && (
         <p className="notice">

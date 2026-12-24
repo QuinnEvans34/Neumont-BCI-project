@@ -1,3 +1,4 @@
+import { useChannels } from "../Settings";
 // Live diagnostics drawer. Display only: decimated waveforms from telemetry,
 // never the persisted data path. Collapsing it never affects recording.
 
@@ -49,8 +50,8 @@ export default function Diagnostics({
   const frames = useFrameIntervals();
   const log = useLoggerStatus();
   const s = t?.research ?? null;
-  const electrodes = s?.electrodes ?? [];
-  const labels = Array.from({ length: 8 }, (_, i) => `Ch${i + 1}${electrodes[i] ? ` ${electrodes[i]}` : ""}`);
+  const display = useChannels();
+  const labels = display.map(c => c.name + " " + c.location);
   const rate = t?.sample_rate_hz ?? 250;
   const stride = t?.waveform_stride ?? 5;
   const start = t?.waveform_start_sample ?? 0;
@@ -76,7 +77,7 @@ export default function Diagnostics({
         </label>
       </div>
       {width > 1 && t?.source !== "synthetic" ? (
-        <EegStack t0={t0} t1={t1} rows={rows} labels={labels} autoscale={autoscale} />
+        <EegStack t0={t0} t1={t1} rows={rows} labels={labels} colors={display.map(c => c.color)} autoscale={autoscale} />
       ) : (
         <p className="rs-note">
           {t?.source === "synthetic" ? "Score-only simulation: there is no raw EEG to show." : "No samples yet."}

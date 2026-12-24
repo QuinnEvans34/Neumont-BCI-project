@@ -59,7 +59,7 @@ TABLES: dict[str, list[tuple]] = {
         ('sample_count', 'INTEGER', 'samples', 'Samples received'),
         ('receipt_wall_s', 'REAL', 's (Unix)', 'Server wall time the SDK read returned; NOT the device sample time'),
         ('receipt_mono_s', 'REAL', 's', 'Server monotonic time of the read'),
-        ('discontinuity_count', 'INTEGER', '', 'Samples flagged discontinuous from their predecessor (counter or timestamp)'),
+        ('discontinuity_count', 'INTEGER', '', 'Samples flagged discontinuous from their predecessor (counter or a timestamp step over 0.1 s). Includes normal USB bursts, so it is not a count of lost data'),
         ('discontinuity_samples', 'TEXT', '', 'Semicolon list of those sample indices'),
         ('after_outage', 'BOOL', '', '1 if more than 2 s passed since the previous batch'),
     ],

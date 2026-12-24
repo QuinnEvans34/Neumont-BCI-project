@@ -1,5 +1,11 @@
 # Documentation change log
 
+## 2026-12-23
+
+- Prepared [0.4.0](../../workspace/version.md) and archived [0.3.0](../versions/0.3.0/README.md). Updated navigation, channel preferences, immediate scoring selection, Cyton setup and recording import instructions. Added a [release and validation record](../sessions/2026-12-23/release.md).
+
+- Documented the Visualizer worksheet builder and added a [bug record](../sessions/2026-12-23/research-spectrum-usb-bursts.md) for the empty power spectrum in live research recordings.
+
 ## 2026-11-18
 
 - Prepared `0.2.0` on `codex/cairn-wind-controls`: documented both Cairn wind controls, precedence/defaults, immediate changes, recording schema 3 and old-recording compatibility. Archived the outgoing `0.1.2` overview, updated the shared package/document version and added a [validation record](../sessions/2026-11-18/cairn-wind-controls.md). Pull request review is pending.

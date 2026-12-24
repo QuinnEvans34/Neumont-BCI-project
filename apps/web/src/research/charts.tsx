@@ -121,6 +121,7 @@ export function EegStack({
   t1,
   rows,
   labels,
+  colors,
   autoscale,
   marks = [],
   rangeUv = 100,
@@ -129,6 +130,7 @@ export function EegStack({
   t1: number;
   rows: { t: number; ch: (number | null)[] }[];
   labels: string[];
+  colors?: string[];
   autoscale: boolean;
   marks?: Mark[];
   rangeUv?: number;
@@ -169,7 +171,7 @@ export function EegStack({
         {paths.map((p, c) => (
           <g key={c}>
             <line x1={0} x2={W} y1={c * lane + lane / 2} y2={c * lane + lane / 2} stroke="#1f3439" vectorEffect="non-scaling-stroke" />
-            <path d={p.d} fill="none" stroke="#8ff1d0" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            <path d={p.d} fill="none" stroke={colors?.[c] ?? "#8ff1d0"} strokeWidth={1} vectorEffect="non-scaling-stroke" />
           </g>
         ))}
         {marks.map((m, i) => (
