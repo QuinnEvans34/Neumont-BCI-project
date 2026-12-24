@@ -130,14 +130,22 @@ latency, difficulty and new distraction proposals are not part of this update.
 1. Restart the backend after updating; refresh the browser.
 2. Check the actual CH1–CH8 wiring against electrode locations. The 10–20 diagram
    labels positions, not Cyton channels. Do not assume CH7/8 = O1/O2 without checking.
-3. If using OpenBCI GUI for impedance, finish and disable impedance testing, then
-   close its acquisition session before connecting this app.
+3. Close the OpenBCI GUI session. Before connecting or recording, select the
+   Cyton port on Connect and open **Calibrate → Impedance testing**. Use a standard
+   8-channel Cyton at 250 Hz with N inputs, SRB2 reference and firmware supporting
+   [lead-off commands](https://docs.openbci.com/Cyton/CytonSDK/) and acknowledgments.
+   Select one channel at a time. Stay still and retest after reseating a lead.
+   If interrupted or shutdown is unconfirmed, power-cycle the board before continuing.
+   Each test opens a fresh default board session. Estimates use the 31.25 Hz peak
+   after one second of settling, assuming 6 nA and subtracting 2.2 kΩ series
+   resistance. Noise near that frequency and reference contact can bias results.
+   Verify against known resistors before relying on readings.
 4. Start a research recording before calibration; reuse the participant ID for the
    same person, and fill the electrode map and condition where known.
 5. Connect and open Calibrate. Check raw per-channel 60 Hz hum and compare sensors.
    A high value is a reason to check contact/reference/bias, not a measured impedance
    or a universal pass/fail threshold.
-6. Select the confirmed back/side channels and click **Apply scoring channels**.
+6. Click the confirmed back/side channel cards under **Calibrate electrodes**. Changes save immediately.
    Forehead channels can still be recorded while excluded from the game score.
    Live baseline collection is blocked until a selection is applied. Selection lasts
    for this backend process; confirm it again after restart or rewiring.

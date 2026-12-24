@@ -15,13 +15,15 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 
 from backend.continuity import timestamp_problem
 from backend.recordings import EEG, RATE, TIMESTAMP, load_recording, resolve_recording
-from backend.research import schema
+from backend.research import flags, schema
 from backend.research.store import Reader, read_json
 from backend.signal import analyze
+from backend.visualizer_library import LocalLibrary
+from backend import visualizer_query as worksheet
 
 
 def number(v):
@@ -121,21 +123,32 @@ def spectrum(wave, rate, gate, breaks=None):
 
 
 @lru_cache(maxsize=6)
-def raw_summary(path, modified, gate):
+def raw_windows(path, modified, gate):
+    """Non-overlapping 2 s feature windows and their per-channel metrics, recomputed offline."""
     data = load_recording(path, modified)
     n = RATE * 2
     metrics, windows = [], []
-    for start in range(0, len(data) - n + 1, n):
+    for k, start in enumerate(range(0, len(data) - n + 1, n)):
         block = data[start:start + n]
         value, detail = analyze(block[:, EEG].T, RATE, gate)
         problem = timestamp_problem(block[:, TIMESTAMP], RATE)
         if problem:
             value = None
-        windows.append(dict(t=(start + n) / RATE, relative_alpha=value, accepted=value is not None))
+        t = (start + n) / RATE
+        windows.append(dict(t=t, window_id=k + 1, sample_start=start, sample_end=start + n, gate_max_ptp_uv=gate,
+                            relative_alpha=value, accepted=value is not None, rejection_reason=problem,
+                            channels_included=0 if problem else sum(bool(d['included']) for d in detail)))
         for d in detail:
-            metrics.append(dict(channel=d['channel'], std_uv=d['std_uv'], ptp_uv=d['ptp_uv'],
-                                included=d['included'] and not problem, reason=problem or d['reason'],
+            metrics.append(dict(t=t, window_id=k + 1, channel=d['channel'], std_uv=d['std_uv'], ptp_uv=d['ptp_uv'],
+                                included=bool(d['included'] and not problem), reason=problem or d['reason'],
                                 relative_alpha=d.get('rel_alpha') if not problem else None))
+    return windows, metrics
+
+
+@lru_cache(maxsize=6)
+def raw_summary(path, modified, gate):
+    data = load_recording(path, modified)
+    windows, metrics = raw_windows(path, modified, gate)
     accepted = sum(w['accepted'] for w in windows)
     values = [w['relative_alpha'] for w in windows if w['accepted']]
     return dict(summary=dict(duration_s=len(data) / RATE, samples=len(data), windows=len(windows),
@@ -203,7 +216,8 @@ def research_summary(folder, modified):
                              type=e['type'], game=e.get('game'), reason=e.get('reason')) for e in events[-500:]],
                 event_counts=dict(Counter(e['type'] for e in events)), rounds=rounds[-500:],
                 calibrations=list(typed_rows(reader, 'calibrations')),
-                tables=[dict(name=t, count=known.get(t, counts.get(t, 0))) for t in schema.ORDER],
+                tables=[dict(name=t, count=known.get(t, counts.get(t, 0))) for t in schema.ORDER]
+                       + [dict(name=flags.TABLE, count=counts.get('eeg', 0))],
                 notes=['Statistics cover the full recording; traces retain extrema and gaps for display. '
                        'Score statistics count usable calibrated input frames, not time-weighted exposure.',
                        'Elapsed time is relative to recording start. Replay EEG uses approximate batch receipt alignment. '
@@ -213,10 +227,18 @@ def research_summary(folder, modified):
 class Visualizer:
     def __init__(self, store, roots, experiments):
         self.store = store
+        self.library = LocalLibrary()
         self.roots = {k: Path(p).resolve() for k, p in roots.items()}
         self.experiments = experiments
 
+    def experiment_folder(self, ident):
+        if ident.startswith('linked-'):
+            return self.library.path(ident, 'experiment')
+        return self.experiments.folder(ident)
+
     def raw_path(self, ident):
+        if ident.startswith('linked-'):
+            return self.library.path(ident, 'raw')
         root, sep, name = ident.partition(':')
         if not sep or root not in self.roots:
             raise ValueError('Unknown recording root')
@@ -244,9 +266,11 @@ class Visualizer:
                             sources=[meta.get('source', 'unknown')], games=[meta.get('kind', 'unknown')], state=meta.get('state', 'unknown'),
                             participant_id=meta.get('participant'), started_at=meta.get('started_at'), duration_s=None,
                             export_url=f"/api/experiments/{item['id']}/export" if item.get('complete') else None))
-        return out
+        return [row for row, path in self.library.entries.values()] + out
 
     def research_folder(self, ident):
+        if ident.startswith('linked-'):
+            return self.library.path(ident, 'research')
         if self.store.active_id() == ident:
             raise PermissionError('This recording is active. Use Live, then Stop & save to inspect persisted data.')
         return self.store.folder(ident)
@@ -274,21 +298,20 @@ class Visualizer:
             folder = self.research_folder(ident)
             overview = research_summary(str(folder), (folder / 'metadata.json').stat().st_mtime_ns)
             origin = epoch(overview['metadata'].get('started_at'))
-            detail = self.store.window(ident, origin + start, origin + end, max_points=1000000)
+            detail = self.store.window_from_folder(folder, origin + start, origin + end, max_points=1000000)
             times = np.array([r['t'] - origin for r in detail['eeg']])
             wave = np.array([r['ch'] for r in detail['eeg']], dtype=float).reshape(-1, 8)
-            # A sample gap or acquisition change breaks a spectral window.
-            recorded_breaks = set()
-            reader = Reader(folder)
-            for aid, samples, sample_start, outage in reader.columns_of('batches',
-                    ['acquisition_id', 'discontinuity_samples', 'sample_start', 'after_outage']):
-                recorded_breaks.update((aid, int(index)) for index in (samples or '').split(';') if index)
-                if outage:
-                    recorded_breaks.add((aid, sample_start))
-            breaks = np.array([i == 0 or (r['acquisition_id'], r['sample_index']) in recorded_breaks
-                               or r['acquisition_id'] != detail['eeg'][i-1]['acquisition_id']
-                               or r['sample_index'] != detail['eeg'][i-1]['sample_index'] + 1
-                               for i, r in enumerate(detail['eeg'])])
+            # Judge each spectral window by the live scoring rules. The batches table's discontinuity
+            # flags also mark harmless USB bursts, which would reject every window of a live recording.
+            read = lambda key: np.array([np.nan if r[key] is None else r[key] for r in detail['eeg']], dtype=float)
+            segments = {r['acquisition_id'] for r in detail['eeg']}
+            codes = {aid: i for i, aid in enumerate(sorted(segments, key=str))}
+            breaks = np.zeros(len(wave), dtype=bool)
+            for i, problem in enumerate(worksheet.window_problems(
+                    read('sample_index'), read('source_timestamp_s'), read('packet_counter'), RATE,
+                    np.array([codes[r['acquisition_id']] for r in detail['eeg']]))):
+                if problem:
+                    breaks[i * 2 * RATE:(i + 1) * 2 * RATE] = True
             detail = dict(events=[dict(t=(e.get('est_server_wall_s') or e['server_wall_s']) - origin,
                                       type=e['type'], game=e.get('game'), reason=e.get('reason')) for e in detail['events']][:500],
                           eeg_time_basis=detail['eeg_time_basis'])
@@ -303,15 +326,19 @@ class Visualizer:
     def table(self, kind, ident, table, offset, limit):
         skip = offset
         if kind == 'research':
-            if table not in schema.ORDER:
+            if table not in schema.EXPORT_ORDER:
                 raise ValueError('Unknown recording table')
             reader = Reader(self.research_folder(ident))
-            if table == 'eeg':
+            if table == flags.TABLE:
+                names = schema.columns(table)
+                rows = (dict(zip(names, row)) for row in flags.rows(reader))
+            elif table == 'eeg':
                 rows = reader.row_spans(table, [(offset, offset + limit + 1)])
                 skip = 0
             else:
                 rows = typed_rows(reader, table)
-            columns = [dict(name=c[0], unit=c[2], description=c[3]) for c in schema.TABLES[table]]
+            definitions = schema.DERIVED if table in schema.DERIVED else schema.TABLES
+            columns = [dict(name=c[0], unit=c[2], description=c[3]) for c in definitions[table]]
         elif kind == 'raw':
             if table != 'eeg':
                 raise ValueError('Raw recordings only contain EEG')
@@ -324,7 +351,7 @@ class Visualizer:
                             description='Sample position' if i == 0 else f'Original Cyton BrainFlow row {i-1}') for i, n in enumerate(names)]
             rows = (dict(zip(names, [i] + [float(v) for v in r])) for i, r in enumerate(data))
         else:
-            folder = self.experiments.folder(ident)
+            folder = self.experiment_folder(ident)
             if table not in ('eeg', 'events', 'frames', 'predictions', 'metrics'):
                 raise ValueError('Unknown experiment table')
             rows = self.experiment_rows(folder, table)
@@ -349,14 +376,15 @@ class Visualizer:
                         yield json.loads(line)
 
     def experiment_analysis(self, ident, start, end, gate, run):
-        folder = self.experiments.folder(ident)
+        folder = self.experiment_folder(ident)
         meta = read_json(folder / 'metadata.json') or {}
         summary = read_json(folder / 'summary.json') or {}
         rate = meta.get('sample_rate_hz') or RATE
-        first, total, eeg = None, 0, []
+        first, total, duration, eeg = None, 0, 0, []
         for r in self.experiment_rows(folder, 'eeg'):
             first = r['sample_index'] if first is None else first
             t = (r['sample_index'] - first) / rate
+            duration = max(duration, t + 1 / rate)
             total += 1
             if start <= t < end:
                 eeg.append(dict(t=t, index=r['sample_index'], ch=[r[f'ch{i}_uv'] for i in range(1, 9)]))
@@ -395,11 +423,11 @@ class Visualizer:
             if number(index) is not None and first is not None:
                 events.append(dict(t=(index - first) / rate, type=r.get('type', 'unknown'), game=meta.get('kind'),
                                    reason='Software sample estimate · optical timing unverified'))
-        return dict(run=dict(run, duration_s=total / rate), start=start, end=end,
-                    summary=dict(duration_s=total / rate, samples=total, windows=len(accepted) if accepted else None,
+        return dict(run=dict(run, duration_s=duration), start=start, end=end,
+                    summary=dict(duration_s=duration, samples=total, windows=len(accepted) if accepted else None,
                                  accepted_pct=100 * sum(accepted) / len(accepted) if accepted else None,
                                  mean_alpha=None, mean_score=None, score_above_pct=None, rounds=None,
-                                 events=counts.get('events', 0), losses=counts.get('sample_discontinuities_in_file', 0)),
+                                 events=sum(event_counts.values()), losses=counts.get('sample_discontinuities_in_file', 0)),
                     channels=channel_summary(metrics, meta.get('electrodes') or []),
                     series={field: compact(points) for field, points in series.items()}, distribution=[0]*10,
                     distribution_metric='Unavailable', events=events[-500:], event_counts=dict(event_counts), rounds=[], calibrations=[],
@@ -413,7 +441,7 @@ class Visualizer:
                         eeg_time_basis='Acquisition sample index relative to the first recorded sample.'))
 
 
-def visualizer_router(store, roots, experiments):
+def visualizer_router(store, roots, experiments, require_local):
     router = APIRouter(prefix='/api/visualizer', tags=['visualizer'])
     viewer = Visualizer(store, roots, experiments)
 
@@ -423,7 +451,22 @@ def visualizer_router(store, roots, experiments):
 
     @router.get('/runs')
     def runs():
-        return dict(runs=viewer.runs())
+        return dict(links=viewer.library.refresh(), runs=viewer.runs())
+
+    @router.post('/browse', dependencies=[Depends(require_local)])
+    def browse(mode: str = Query(pattern='^(files|folder)$')):
+        try:
+            return dict(runs=viewer.library.browse(mode))
+        except Exception as exc:
+            raise failure(exc) from exc
+
+    @router.post('/disconnect', dependencies=[Depends(require_local)])
+    def disconnect(link: str):
+        try:
+            viewer.library.disconnect(link)
+            return dict(ok=True)
+        except Exception as exc:
+            raise failure(exc) from exc
 
     @router.get('/analysis')
     def analysis(kind: str = Query(pattern='^(raw|research|experiment)$'), id: str = '',
@@ -440,5 +483,36 @@ def visualizer_router(store, roots, experiments):
             return viewer.table(kind, id, table, offset, limit)
         except Exception as exc:
             raise failure(exc) from exc
+
+    # Worksheet requests carry field, filter and formula lists, so they are POST bodies. They only read.
+    engine = worksheet.Engine(viewer)
+
+    def answer(work, request):
+        try:
+            return work(request)
+        except RecursionError as exc:
+            raise HTTPException(400, 'Formula is nested too deeply') from exc
+        except Exception as exc:
+            raise failure(exc) from exc
+
+    @router.post('/fields')
+    def fields(request: worksheet.FieldsRequest):
+        return answer(engine.fields, request)
+
+    @router.post('/query')
+    def query(request: worksheet.QueryRequest):
+        return answer(engine.query, request)
+
+    @router.post('/rows')
+    def rows(request: worksheet.RowsRequest):
+        return answer(engine.rows, request)
+
+    @router.post('/values')
+    def values(request: worksheet.ValuesRequest):
+        return answer(engine.values, request)
+
+    @router.post('/calculations')
+    def calculations(request: worksheet.TableRequest):
+        return answer(engine.check, request)
 
     return router

@@ -6,9 +6,13 @@ The dashboard header displays the version from `package.json`, build channel, br
 
 ## Release history
 
+### 0.4.0 - prepared 2026-12-23 (feature branch)
+
+This minor update adds channel display settings, an illustrated reference, experimental Cyton impedance testing and multi-run analysis. The Visualizer can open external sessions, build worksheets and export results. Recorded power spectra now tolerate normal USB bursts. See the [overview](../../workspace/version.md) and [verification record](../sessions/2026-12-23/release.md).
+
 ### 0.3.0 - prepared 2026-12-02 (feature branch)
 
-`codex/ssvep-circle-session-modes` adds automatic growing-duration SSVEP Circle sessions, configurable color sweeps and a second independent circle. The prior single-circle continuous mode remains the default. Each circle has separate timing, frequency, colors, measured rates, EEG readout and research flags. Legacy events map to Circle 1; existing stored recording tables are unchanged. See the [guide](../../workspace/dashboard/experiments/ssvep-circle.md), [current overview](../../workspace/version.md) and [outgoing overview](../versions/0.2.0/README.md).
+`codex/ssvep-circle-session-modes` adds automatic growing-duration SSVEP Circle sessions, configurable color sweeps and a second independent circle. The prior single-circle continuous mode remains the default. Each circle has separate timing, frequency, colors, measured rates, EEG readout and research flags. Legacy events map to Circle 1; existing stored recording tables are unchanged. See the [guide](../../workspace/dashboard/experiments/ssvep-circle.md), [0.3.0 overview](../versions/0.3.0/README.md) and [outgoing overview](../versions/0.2.0/README.md).
 
 ### 0.2.0 - prepared 2026-11-18 (pending PR)
 

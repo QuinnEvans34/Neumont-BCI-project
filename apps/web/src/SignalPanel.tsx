@@ -1,3 +1,4 @@
+import { useChannels } from "./Settings";
 import { useState } from "react";
 import type { ExperimentTelemetry } from "./experiments/types";
 import type { LiveSpectrum } from "./experiments/circle";
@@ -162,6 +163,7 @@ export function Overview({
   baselineEnd?: number | null;
   channel?: number;
 }) {
+  const channels = useChannels();
   const pairs = recording.overview?.[channel] ?? [];
   const flat = pairs.flat().sort((a, b) => a - b);
   const low = flat.length ? flat[Math.floor((flat.length - 1) * 0.01)] : 0;
@@ -182,7 +184,7 @@ export function Overview({
   return (
     <div className="recording-overview">
       <div className="chart-heading">
-        <span>Full recording · CH{channel + 1}</span>
+        <span>Full recording · {channels[channel].name}</span>
         <span>
           {duration(position / recording.sample_rate_hz)} /{" "}
           {duration(recording.sample_seconds)} of samples
@@ -247,6 +249,35 @@ export function Overview({
     </div>
   );
 }
+export function SignalMetrics({ t }: { t: Telemetry | null }) {
+  return (
+      <div className="signal-metrics">
+        <div>
+          <small>DELIVERED</small>
+          <strong>
+            {t?.source === "synthetic"
+              ? "Generated"
+              : (t?.samples_received.toLocaleString() ?? "—")}
+          </strong>
+        </div>
+        <div>
+          <small>MEASURED / EXPECTED</small>
+          <strong>
+            {t?.source === "synthetic"
+              ? "No EEG"
+              : `${t?.measured_rate_hz?.toFixed(1) ?? "—"} / 250 Hz`}
+          </strong>
+        </div>
+        <div>
+          <small>LAST SAMPLES</small>
+          <strong>
+            {t?.packet_age_ms == null ? "—" : `${t.packet_age_ms} ms`}
+          </strong>
+        </div>
+      </div>
+  );
+}
+
 export default function SignalPanel({
   telemetry: t,
   preview,
@@ -256,6 +287,7 @@ export default function SignalPanel({
   preview: Recording | null;
   compact?: boolean;
 }) {
+  const channels = useChannels();
   const [channel, setChannel] = useState(6);
   const values = t?.waveform[channel] ?? [];
   const finite = values.filter(
@@ -272,14 +304,12 @@ export default function SignalPanel({
   const history = t?.feature_history ?? [];
   const feature = history.map((p) => p.value);
   return (
-    <section className={`signal-panel ${compact ? "compact" : ""}`}>
+    <section className={compact ? "signal-panel compact" : "signal-graphs"}>
       <div className="chart-heading">
-        <div>
+        {compact && <div>
           <p className="eyebrow">SIGNAL MONITOR</p>
-          <h2>
-            {compact ? "Your signal, in play." : "See the signal arrive."}
-          </h2>
-        </div>
+          <h2>Your signal, in play.</h2>
+        </div>}
         {t?.source !== "synthetic" && (
           <label className="channel-select">
             Channel
@@ -290,7 +320,7 @@ export default function SignalPanel({
             >
               {Array.from({ length: 8 }, (_, i) => (
                 <option key={i} value={i}>
-                  CH{i + 1}
+                  {channels[i].name}
                 </option>
               ))}
             </select>
@@ -311,7 +341,7 @@ export default function SignalPanel({
         <>
           <div className="chart-heading">
             <span>
-              Raw EEG · CH{channel + 1} · last{" "}
+              Raw EEG · {channels[channel].name} · last{" "}
               {((values.length * 5) / 250).toFixed(1)}s
             </span>
             <span>±250 µV · mean removed{clip ? " · clipped" : ""}</span>
@@ -326,7 +356,7 @@ export default function SignalPanel({
             <line x1="0" x2="1000" y1="50" y2="50" stroke="#28434a" />
             <path
               d={linePath(centered, -250, 250)}
-              stroke="#8ff1d0"
+              stroke={channels[channel].color}
               fill="none"
               strokeWidth="2"
             />
@@ -394,50 +424,7 @@ export default function SignalPanel({
           ? "Generated data for testing."
           : "Blue band: baseline median ± robust spread. Gaps in the line mean rejected input. Not a stress measurement."}
       </p>
-      <div className="signal-metrics">
-        <div>
-          <small>DELIVERED</small>
-          <strong>
-            {t?.source === "synthetic"
-              ? "Generated"
-              : (t?.samples_received.toLocaleString() ?? "—")}
-          </strong>
-        </div>
-        <div>
-          <small>MEASURED / EXPECTED</small>
-          <strong>
-            {t?.source === "synthetic"
-              ? "No EEG"
-              : `${t?.measured_rate_hz ?? "—"} / 250 Hz`}
-          </strong>
-        </div>
-        <div>
-          <small>LAST SAMPLES</small>
-          <strong>
-            {t?.packet_age_ms == null ? "—" : `${t.packet_age_ms} ms`}
-          </strong>
-        </div>
-      </div>
-      {!compact && t?.source !== "synthetic" && (
-        <div className="channels">
-          {Array.from({ length: 8 }, (_, i) => {
-            const c = t?.channels[i];
-            return (
-              <div className={c?.included ? "channel good" : "channel"} key={i}>
-                <b>CH{i + 1}</b>
-                <span>{c?.reason ?? "Waiting for samples"}</span>
-                <small>
-                  {c?.std_uv == null ? "" : `${c.std_uv.toFixed(1)} µV SD`}
-                  {c?.ptp_uv == null
-                    ? ""
-                    : ` · ${Math.round(c.ptp_uv).toLocaleString()} µV filtered p-p`}
-                  <br />60 Hz hum (raw): {c?.hum_rms_uv == null ? "—" : `${c.hum_rms_uv.toFixed(1)} µV RMS`}
-                </small>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {compact && <SignalMetrics t={t} />}
       {t?.source !== "synthetic" && <p className="chart-caption">Scoring: 60 Hz notch + 1–40 Hz band-pass. Hum is measured before filtering (59–61 Hz); compare sensors and recheck contact when a channel is unusually noisy. This is not an impedance measurement. Waveforms above are raw.</p>}
       <details>
         <summary>Connection & playback evidence</summary>

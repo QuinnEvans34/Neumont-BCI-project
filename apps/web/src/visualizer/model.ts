@@ -33,7 +33,9 @@ export type Analysis = {
   selection: { events: Event[]; eeg_time_basis: string };
 };
 
-export const COLORS = ["#8ff1d0", "#b9a2ff", "#f2c96e", "#79bcff"];
+/** Theme-aware series colors, in an order checked for color-vision separation (defined in explore.css). */
+export const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `var(--vz-s${n})`);
+export const MAX_RUNS = COLORS.length;
 export const keyOf = (r: Run) => `${r.kind}:${r.id}`;
 export const value = (v: unknown, digits = 2): string =>
   typeof v === "number" && Number.isFinite(v) ? v.toLocaleString(undefined, { maximumFractionDigits: digits }) : "—";

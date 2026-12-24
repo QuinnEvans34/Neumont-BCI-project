@@ -97,7 +97,7 @@ class ProcessingTests(unittest.TestCase):
             values = ['rec','participant','acq',1,1,'O1',10,40,.8,1,'Included']
             self.assertEqual(len(values),len(cols))
             w.writerow(values)
-            (p/'channel_metrics.csv').write_text(out.getvalue())
+            (p/'channel_metrics.csv').write_text(out.getvalue(), newline='')
             reader = Reader(p)
             row = list(reader.rows('channel_metrics'))[0]
             self.assertEqual(row['relative_alpha'],.8)

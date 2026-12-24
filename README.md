@@ -17,9 +17,13 @@ recording, which logs every flash start, stop and change with per-sample EEG
 flags. Restart the backend after updating.
 See the [SSVEP Circle guide](docs/workspace/dashboard/experiments/ssvep-circle.md).
 
-**Visualizer:** open **05 Visualizer** for live EEG and signal-quality charts,
+Settings saves the appearance (System, Light or Dark) and channel names, locations and colors in this browser. Display labels do not change the physical wiring or scoring selection.
+
+The header book opens **Reference** for brain anatomy, electrode placement and signal processing. The flask returns to **Experiment** and its four steps.
+
+**Visualizer:** open the graph icon for live EEG and signal-quality charts,
 recorded-session inspection, spectra, game/event tracks and a table explorer.
-Compare up to four recordings or revisit the browser's Cairn/Garden round history.
+Build worksheets and dashboards across up to eight recordings or revisit the browser's Cairn/Garden round history.
 See the [Visualizer guide](docs/workspace/dashboard/visualizer.md). Restart an already-running Python
 backend after updating to load the analytics endpoints.
 
@@ -72,7 +76,9 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 
 Run the frontend in a second terminal. On **Connect**, choose a recording and click **Start playback & inspect**, or select the Cyton dongle port and click **Connect & inspect**. Close the OpenBCI GUI board session before connecting directly.
 
-On **Calibrate**, inspect the waveform, recording playhead, delivery rate and channel gates. If channels fail on amplitude, the **Filtered noise limit** slider sets the filtered two-second peak-to-peak ceiling (100–5000 µV, default 150) used for baseline windows and play. Choose and apply the actual back/side **scoring channels** before live calibration; verify channel wiring rather than assuming positions. Changing channels or the limit clears the baseline. Scoring uses a BrainFlow 60 Hz notch and 1–40 Hz band-pass; raw waveforms and recordings stay unfiltered. Per-channel raw 60 Hz hum is shown as a contact clue, not impedance. Click **Begin baseline** to collect 30 accepted, non-overlapping two-second windows. Then click **Choose a game** and pick **Glowing Garden**, **Cairn** or **Balance Beam** (or open an experiment without calibration): acquisition keeps running with the same session, file position and baseline, and switching games never reconnects or recalibrates. Simulation bypasses EEG calibration and is explicitly labeled.
+For an optional impedance check before connecting, select the live Cyton port, open **Calibrate > Impedance testing** and click a channel. See the [setup and limitations](docs/workspace/dashboard/devtools/operating.md).
+
+On **Calibrate**, inspect the waveform, recording playhead, delivery rate and channel gates. If channels fail on amplitude, the **Filtered noise limit** slider sets the filtered two-second peak-to-peak ceiling (100–5000 µV, default 150) used for baseline windows and play. Select the actual back/side channel cards under **Calibrate electrodes** before live calibration; verify channel wiring rather than assuming positions. Changing channels or the limit clears the baseline. Scoring uses a BrainFlow 60 Hz notch and 1–40 Hz band-pass; raw waveforms and recordings stay unfiltered. Per-channel raw 60 Hz hum is shown as a contact clue, not impedance. Click **Begin baseline** to collect 30 accepted, non-overlapping two-second windows. Then click **Choose a game** and pick **Glowing Garden**, **Cairn** or **Balance Beam** (or open an experiment without calibration): acquisition keeps running with the same session, file position and baseline, and switching games never reconnects or recalibrates. Simulation bypasses EEG calibration and is explicitly labeled.
 
 **Glowing Garden.** The plant's glow, leaf opening, sun and fireflies follow the published score immediately (with extra visual smoothing). Scores above the 50% baseline score earn lasting growth through Sprout → Growing → Blooming; at the default pace that takes about 90 s at score 1 or 180 s at 0.75. Lower scores dim the light but never remove earned leaves. Pause, Change game, a hidden tab, stale or rejected input all freeze the garden until you click Resume; a new session or a recalibration (including one started by another viewer) resets both games.
 

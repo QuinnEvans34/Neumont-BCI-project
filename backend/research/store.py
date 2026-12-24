@@ -377,9 +377,13 @@ class Store:
         """Everything between server wall times t0..t1 (seconds), with EEG decimated for display."""
         if self.active_id() == recording_id:
             raise PermissionError('Stop the recording to review it.')
+        return self.window_from_folder(self.folder(recording_id), t0, t1, max_points)
+
+    @staticmethod
+    def window_from_folder(folder, t0, t1, max_points=1500):
         if not (math.isfinite(t0) and math.isfinite(t1)) or t1 <= t0 or t1 - t0 > 600:
             raise ValueError('Choose a window of at most 10 minutes')
-        reader = Reader(self.folder(recording_id))
+        reader = Reader(folder)
         inside = lambda k: (lambda d: d.get(k) is not None and t0 <= d[k] <= t1)
         events = list(reader.rows('events', lambda d: (d.get('est_server_wall_s') or d.get('server_wall_s') or 0) >= t0
                                   and (d.get('est_server_wall_s') or d.get('server_wall_s') or 0) <= t1))
@@ -438,6 +442,7 @@ class Store:
                 eeg.append((t, r))
         stride = max(1, len(eeg) // max_points)
         dec = [dict(t=t, acquisition_id=r['acquisition_id'], sample_index=r['sample_index'],
+                    source_timestamp_s=r['source_timestamp_s'], packet_counter=r['packet_counter'],
                     ch=[r[f'ch{i}_uv'] for i in range(1, 9)]) for t, r in eeg[::stride]]
         return dict(t0=t0, t1=t1, frames=frames, windows=windows, channel_metrics=metrics, game_state=states,
                     events=events, eeg=dec, eeg_stride=stride, eeg_samples_in_range=len(eeg),

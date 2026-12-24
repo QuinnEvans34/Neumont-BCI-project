@@ -8,6 +8,7 @@ import time
 import unittest
 import uuid
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -269,10 +270,10 @@ class StorageTests(unittest.TestCase):
             rec = rig.start()
             rig.feed(3)
             folder = rig.finish(rec)
-            db = sqlite3.connect(folder / 'recording.sqlite')
-            for t in schema.ORDER:
-                from_db = [schema.header(t)] + [schema.row_line(t, r) for r in db.execute(f'SELECT * FROM "{t}" ORDER BY rowid')]
-                self.assertEqual(('\n'.join(from_db) + '\n').encode(), (folder / f'{t}.csv').read_bytes(), t)
+            with closing(sqlite3.connect(folder / 'recording.sqlite')) as db:
+                for t in schema.ORDER:
+                    from_db = [schema.header(t)] + [schema.row_line(t, r) for r in db.execute(f'SELECT * FROM "{t}" ORDER BY rowid')]
+                    self.assertEqual(('\n'.join(from_db) + '\n').encode(), (folder / f'{t}.csv').read_bytes(), t)
 
 
 class LifecycleTests(unittest.TestCase):
@@ -433,6 +434,7 @@ class LifecycleTests(unittest.TestCase):
                 f.write('truncated,partial')  # a torn last line
             # Simulate a backend crash: abandon the recorder without finalizing.
             rig.s.research.rec = None
+            rec.writer.close()  # Release file handles as process exit would.
             fixed = rig.store.recover()
             self.assertEqual(fixed, [rec.id])
             meta = json.loads((folder / 'metadata.json').read_text())

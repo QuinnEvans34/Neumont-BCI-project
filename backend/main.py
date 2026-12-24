@@ -29,6 +29,7 @@ import hashlib
 from backend.research.recorder import ResearchRecorder, Conflict as ResearchConflict, Forbidden as ResearchForbidden
 from backend.research.store import Store as ResearchStore
 from backend.visualizer import visualizer_router
+from backend import impedance
 
 RECORDINGS = Path(os.environ.get('BCI_RECORDINGS_DIR', str(Path.home() / 'Documents/OpenBCI_GUI/Recordings'))).resolve()
 CYTON = BoardIds.CYTON_BOARD.value
@@ -46,6 +47,7 @@ class Service:
         self.error = None
         self.sequence = 0
         self.lock = asyncio.Lock()
+        self.impedance_task = None
         self.session_id = None
         self.experiments = ExperimentManager(RATE, len(CHANNELS))
         # Research / Dev Mode: one recorder spanning connects, calibrations and games.
@@ -538,15 +540,15 @@ async def lifespan(app):
         service.research.wait_finished(10)
 
 app = FastAPI(title='Brain Balance input service', lifespan=lifespan)
-app.include_router(visualizer_router(research_store, {
-    'configured': RECORDINGS,
-    'project': Path(__file__).resolve().parents[1] / 'data' / 'recordings',
-}, service.experiments))
 app.add_middleware(CORSMiddleware,allow_origins=['http://127.0.0.1:5173','http://localhost:5173'],allow_methods=['GET','POST'],allow_headers=['Content-Type'])
 class ConnectRequest(BaseModel):
     source: Literal['synthetic','replay','live','simulated_eeg']
     recording: str = ''
     serial_port: str = ''
+class ImpedanceRequest(BaseModel):
+    serial_port: str
+    channel: StrictInt = Field(ge=1, le=8)
+
 class ScoringChannelsRequest(BaseModel):
     channels: list[StrictInt] = Field(min_length=1, max_length=8)
 
@@ -565,9 +567,29 @@ def options():
 def recording(name: str):
     try: return inspect_recording(resolve_recording(RECORDINGS,name))[1]
     except (ValueError,OSError) as exc: raise HTTPException(400,str(exc))
+@app.post('/api/impedance')
+async def check_impedance(request: ImpedanceRequest):
+    async with service.lock:
+        if service.enabled or service.board is not None or service.research.active:
+            raise HTTPException(409, 'Stop recording and disconnect input before testing.')
+        if service.impedance_task and not service.impedance_task.done():
+            raise HTTPException(409, 'An impedance test is already running.')
+        if request.serial_port not in [p.device for p in list_ports.comports()]:
+            raise HTTPException(400, 'Dongle unavailable. Refresh ports and retry.')
+        task = asyncio.create_task(asyncio.to_thread(
+            impedance.test_channel_impedance, request.serial_port, request.channel))
+        service.impedance_task = task
+    # Keep telemetry responsive and retain ownership through cleanup if the client leaves.
+    try:
+        return dict(channel=request.channel, kohm=await asyncio.shield(task))
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
 @app.post('/api/connect')
 async def connect(request: ConnectRequest):
     async with service.lock:
+        if service.impedance_task and not service.impedance_task.done():
+            raise HTTPException(409, 'Wait for the impedance test to finish.')
         try: await asyncio.to_thread(service.connect,request)
         except Exception as exc:
             service.error=str(exc)
@@ -815,6 +837,11 @@ def require_local(request: Request):
     origin = request.headers.get('origin')
     if host not in LOCAL_HOSTS or (origin is not None and origin not in ALLOWED_ORIGINS):
         raise HTTPException(403, 'Destinations can only be added from the app running on this computer.')
+
+app.include_router(visualizer_router(research_store, {
+    'configured': RECORDINGS,
+    'project': Path(__file__).resolve().parents[1] / 'data' / 'recordings',
+}, service.experiments, require_local))
 
 @app.get('/api/research/destinations')
 def research_destinations():

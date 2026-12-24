@@ -9,10 +9,13 @@ type Saved = { id: string; label: string; at: string; source: string; condition:
 const CAIRN = [["stones", "Stones"], ["active", "Active seconds"], ["steady", "Steady time (%)"]];
 const GARDEN = [["growth", "Growth (%)"], ["active", "Active seconds"], ["score", "Mean score"], ["above", "Time above baseline (%)"], ["pace", "Bloom pace (s)"], ["full", "Full bloom at (active s)"]];
 
-export default function BrowserHistory({ record }: { record: CairnRecord }) {
+export const defaultHistory = { game: "cairn", source: "all", mode: "all", metric: "stones", selected: [] as string[] };
+
+export default function BrowserHistory({ record, settings, onChange }: {
+  record: CairnRecord; settings: typeof defaultHistory; onChange: (settings: typeof defaultHistory) => void;
+}) {
   const [plants, setPlants] = useState(loadLog);
-  const [game, setGame] = useState("cairn"), [source, setSource] = useState("all"), [mode, setMode] = useState("all");
-  const [metric, setMetric] = useState("stones"), [selected, setSelected] = useState<string[]>([]);
+  const { game, source, mode, metric, selected } = settings;
   const cairns: Saved[] = record.rounds.map((r, i) => ({ id: `cairn-${i}-${r.at}`, label: `Round ${i+1}`, at: r.at, source: r.source,
     condition: r.mode, ending: r.ending, note: "", metrics: { stones: r.stones, active: r.seconds, steady: r.steady * 100 } }));
   const gardens: Saved[] = plants.map((p, i) => ({ id: p.id, label: `Plant ${i+1}`, at: p.startedAt, source: p.source,
@@ -28,17 +31,18 @@ export default function BrowserHistory({ record }: { record: CairnRecord }) {
   return <>
     <div className="vz-section-head"><div><h2>Your game history</h2><p>{record.rounds.length} Cairn rounds · {plants.length} Garden plants saved in this browser</p></div>
       <button className="secondary" onClick={() => setPlants(loadLog())}>↻ Refresh plant log</button></div>
-    <p className="vz-context">These are browser-only game summaries: up to 100 Cairn rounds, 200 Garden plants and 1,000 Cairn flicker stretches. They contain no raw EEG. Full research recordings are available in Recorded runs.</p>
-    <div className="vz-compare-controls"><label>Game<select value={game} onChange={(e) => { setGame(e.target.value); setMetric(e.target.value === "cairn" ? "stones" : "growth"); setSelected([]); setSource("all"); }}><option value="cairn">Cairn</option><option value="garden">Glowing Garden</option></select></label>
-      <label>Input source<select value={source} onChange={(e) => { setSource(e.target.value); setSelected([]); }}><option value="all">All sources</option>{sources.map((s) => <option key={s} value={s}>{sourceName(s)}</option>)}</select></label>
-      {game === "cairn" ? <label>Mode<select value={mode} onChange={(e) => { setMode(e.target.value); setSelected([]); }}><option value="all">Calm & Go</option><option value="calm">Calm</option><option value="go">Go</option></select></label> : <label>Trend metric<select value={metric} onChange={(e) => setMetric(e.target.value)}>{GARDEN.map(([k,label]) => <option key={k} value={k}>{label}</option>)}</select></label>}
+    <p className="vz-context">These are browser-only game summaries: up to 100 Cairn rounds, 200 Garden plants and 1,000 Cairn flicker stretches. They contain no raw EEG. Full research recordings are available in the library.</p>
+    <div className="vz-compare-controls"><label>Game<select value={game} onChange={(e) => { onChange({ ...defaultHistory, game: e.target.value, metric: e.target.value === "cairn" ? "stones" : "growth" }); }}><option value="cairn">Cairn</option><option value="garden">Glowing Garden</option></select></label>
+      <label>Input source<select value={source} onChange={(e) => { onChange({ ...settings, source: e.target.value, selected: [] }); }}><option value="all">All sources</option>{sources.map((s) => <option key={s} value={s}>{sourceName(s)}</option>)}</select></label>
+      {game === "cairn" && <label>Mode<select value={mode} onChange={(e) => { onChange({ ...settings, mode: e.target.value, selected: [] }); }}><option value="all">Calm & Go</option><option value="calm">Calm</option><option value="go">Go</option></select></label>}
+      <label>Trend metric<select value={metric} onChange={(e) => onChange({ ...settings, metric: e.target.value })}>{choices.map(([k,label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     </div>
     <div className="vz-card"><Plot title={`${game === "cairn" ? "Cairn" : "Garden"} · ${choices.find(([k]) => k === metric)?.[1]}`} x1={Math.max(2, rows.length)} min={0} axis="Saved run number (oldest to newest)" unit="One observation per saved run" traces={[
       { label: choices.find(([k]) => k === metric)?.[1] ?? metric, color: COLORS[0], points: rows.map((r,i) => [i+1, r.metrics[metric] ?? null]) },
     ]} /><p className="rs-note">Each point summarizes a completed or ended round. Filter by source and mode to compare like conditions.</p></div>
     <div className="vz-card"><h3>Select up to four rounds to compare</h3><div className="vz-table-wrap"><table className="vz-table"><thead><tr><th>Select</th><th>Run / date</th><th>Source / condition</th>{choices.map(([key,label]) => <th key={key}>{label}</th>)}<th>Outcome / note</th></tr></thead><tbody>
       {[...rows].reverse().map((r) => <tr key={r.id}><td><input type="checkbox" aria-label={`Compare ${r.label}`} checked={selected.includes(r.id)} disabled={!selected.includes(r.id) && selected.length >= 4}
-        onChange={(e) => setSelected((old) => e.target.checked ? [...old, r.id] : old.filter((id) => id !== r.id))} /></td>
+        onChange={(e) => onChange({ ...settings, selected: e.target.checked ? [...selected, r.id] : selected.filter(id => id !== r.id) })} /></td>
         <td>{r.label}<small>{new Date(r.at).toLocaleString()}</small></td><td>{sourceName(r.source)}<small>{r.condition}</small></td>{choices.map(([key]) => <td key={key}>{value(r.metrics[key], 3)}</td>)}<td>{pretty(r.ending)}<small>{r.note}</small></td></tr>)}
       {!rows.length && <tr><td colSpan={choices.length+4}>No game summaries match these filters. End a round or plant to save it to the game’s existing history.</td></tr>}
     </tbody></table></div></div>

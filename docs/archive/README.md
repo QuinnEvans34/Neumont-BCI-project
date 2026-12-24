@@ -29,5 +29,6 @@ The [version archive](versions/README.md) records an overview of each superseded
 | 2026-10-14 | Bilateral / SSVEP Cards: [specification](sessions/2026-10-14/experiments/spec.md), [implementation plan](sessions/2026-10-14/experiments/implementation-plan.md), [Claude prompt](sessions/2026-10-14/experiments/claude-prompt.md) and [verification / operating notes](sessions/2026-10-14/experiments/verification.md). The verification record includes an October 18 follow-up. |
 | 2026-10-14 | [Garden implementation and verification](sessions/2026-10-14/garden.md). |
 | 2026-10-21 | [Research / Dev Mode verification](sessions/2026-10-21/dev-mode.md). |
+| 2026-12-23 | [0.4.0 summary and verification](sessions/2026-12-23/release.md) and [empty research power spectrum: cause, fix and open experiment issue](sessions/2026-12-23/research-spectrum-usb-bursts.md). |
 
 Keep each planning bundle together. Group session records by the original work date, retaining dated follow-ups in the same record. Archive files instead of deleting useful context, and update the incoming links.
